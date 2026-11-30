@@ -48,15 +48,23 @@ else will have visuals plotted to screen device. This is here for backwards
 compatibility. A developer should set in the module to the intended initial
 plot time and leave it, i.e., \emph{not} \code{NA}.}
 
-\item{ggsaveArgs}{An optional list of arguments passed to \code{ggplot2::ggsave}}
+\item{ggsaveArgs}{An optional list of arguments passed to \code{ggplot2::ggsave}.
+When \pkg{ragg} is installed and \code{ggsaveArgs} names no \code{device}, \code{"png"},
+\code{"jpeg"} and \code{"tiff"} figures are saved with \code{ragg::agg_png()},
+\code{ragg::agg_jpeg()} and \code{ragg::agg_tiff()}; \code{type} and \code{antialias}, which only
+the \pkg{grDevices} devices take, are then dropped.}
 
 \item{usePlot}{Logical. If \code{TRUE}, the default, then the plot will occur
 with \code{quickPlot::Plot}, so it will be arranged with previously existing plots.}
 
-\item{deviceArgs}{An optional list of arguments passed to one of \code{png},
-\code{pdf}, \code{tiff}, \code{bmp}, or \code{jgeg}.
-This is useful when the plotting function is not creating a \code{ggplot} object,
-e.g., plotting a \code{RasterLayer}.}
+\item{deviceArgs}{An optional list of arguments passed to the device that saves
+a figure that is not a \code{ggplot} object, e.g., a plotted \code{RasterLayer}:
+\code{ragg::agg_png()}, \code{ragg::agg_jpeg()} or \code{ragg::agg_tiff()} for \code{"png"},
+\code{"jpeg"} and \code{"tiff"} when \pkg{ragg} is installed (it is faster than
+the cairo and Xlib devices), otherwise \code{png}, \code{jpeg} or \code{tiff}; \code{pdf} or
+\code{bmp} for those types. A ragg device takes \code{bg}, but not \code{type} or
+\code{antialias}, which are dropped; any other argument it does not take is
+dropped with a warning.}
 
 \item{envir}{The environment where the \code{data} argument should be evaluated if it is
 a \code{call}. Normally, this should be left at its default, \code{parent.frame()}.}

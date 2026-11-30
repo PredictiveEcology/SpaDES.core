@@ -60,11 +60,19 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #'   else will have visuals plotted to screen device. This is here for backwards
 #'   compatibility. A developer should set in the module to the intended initial
 #'   plot time and leave it, i.e., *not* `NA`.
-#' @param ggsaveArgs An optional list of arguments passed to `ggplot2::ggsave`
-#' @param deviceArgs An optional list of arguments passed to one of `png`,
-#'       `pdf`, `tiff`, `bmp`, or `jgeg`.
-#'       This is useful when the plotting function is not creating a `ggplot` object,
-#'       e.g., plotting a `RasterLayer`.
+#' @param ggsaveArgs An optional list of arguments passed to `ggplot2::ggsave`.
+#'       When \pkg{ragg} is installed and `ggsaveArgs` names no `device`, `"png"`,
+#'       `"jpeg"` and `"tiff"` figures are saved with `ragg::agg_png()`,
+#'       `ragg::agg_jpeg()` and `ragg::agg_tiff()`; `type` and `antialias`, which only
+#'       the \pkg{grDevices} devices take, are then dropped.
+#' @param deviceArgs An optional list of arguments passed to the device that saves
+#'       a figure that is not a `ggplot` object, e.g., a plotted `RasterLayer`:
+#'       `ragg::agg_png()`, `ragg::agg_jpeg()` or `ragg::agg_tiff()` for `"png"`,
+#'       `"jpeg"` and `"tiff"` when \pkg{ragg} is installed (it is faster than
+#'       the cairo and Xlib devices), otherwise `png`, `jpeg` or `tiff`; `pdf` or
+#'       `bmp` for those types. A ragg device takes `bg`, but not `type` or
+#'       `antialias`, which are dropped; any other argument it does not take is
+#'       dropped with a warning.
 #'
 #' @param usePlot Logical. If `TRUE`, the default, then the plot will occur
 #'   with `quickPlot::Plot`, so it will be arranged with previously existing plots.
@@ -324,7 +332,7 @@ Plots <- function(data, fn, filename,
     if (fnIsPlot || ( !is(gg, "gg") && !is(data, "gg")) ) {
       for (bsf in intersect(baseClassesCanHandle, types)) {
         filenamesForSave[[bsf]] <- .figureFilename(filenameStart, bsf)
-        funsUsed[[bsf]] <- .guessPkgFun(bsf)
+        funsUsed[[bsf]] <- .figureDevice(bsf)$name
       }
     } else {
       for (ggsf in intersect(ggplotClassesCanHandle, types)) {
@@ -464,11 +472,11 @@ Plots <- function(data, fn, filename,
   if (needSave && needNewPlot) {
     if (isBaseFormat) {
       for (bsf in intersect(baseClassesCanHandle, types)) {
-        type <- get(bsf)
+        dev <- .figureDevice(bsf)
         theFilename <- filenamesForSave[[bsf]]
 
         # the plot saving ###
-        do.call(type, modifyList2(list(theFilename), deviceArgs))
+        do.call(dev$fun, modifyList2(list(theFilename), .deviceArgsFor(dev$fun, deviceArgs)))
         if (isTRUE(fnIsPlot)) clearPlot()
         if (missing(data) || is.null(data)) {
           plotted <- fn(...)
@@ -481,7 +489,7 @@ Plots <- function(data, fn, filename,
                   conditionMessage(attr(plotted, "condition")))
           failedFiles <- c(failedFiles, theFilename)
         } else {
-          funsUsed[[bsf]] <- .guessPkgFun(bsf)
+          funsUsed[[bsf]] <- dev$name
         }
         # end plot saving ###
       }
@@ -494,6 +502,7 @@ Plots <- function(data, fn, filename,
         args <- list(plot = gg, filename = theFilename)
         if (length(ggsaveArgs))
           args <- modifyList2(args, ggsaveArgs)
+        args <- .ggsaveArgsFor(ggsf, args)
         do.call(ggplot2::ggsave, args = args)
         funsUsed[[ggsf]] <- "ggplot2::ggsave"
         # end plot saving ###
@@ -564,6 +573,57 @@ anyPlotting <- function(.plots) {
 .guessPkgFun <- function(bsf) {
   pkgName <- eval(parse(text = paste0("environmentName(environment(", bsf, "))")))
   return(paste0(pkgName, "::", bsf))
+}
+
+## The ragg device for each image type it can write in place of the grDevices one
+.raggDevices <- c(png = "agg_png", jpeg = "agg_jpeg", tiff = "agg_tiff")
+
+## Whether ragg is installed (a function, so tests can mock it)
+.raggAvailable <- function() requireNamespace("ragg", quietly = TRUE)
+
+## The device that saves a base-graphics figure of type `bsf`, and its "pkg::fun" name: ragg's for
+##   png, jpeg and tiff when ragg is installed (faster than the cairo and Xlib devices, and what
+##   ggplot2::ggsave() uses for these types), otherwise the grDevices one.
+.figureDevice <- function(bsf) {
+  if (bsf %in% names(.raggDevices) && .raggAvailable()) {
+    fun <- .raggDevices[[bsf]]
+    list(fun = getExportedValue("ragg", fun), name = paste0("ragg::", fun))
+  } else {
+    list(fun = get(bsf), name = .guessPkgFun(bsf))
+  }
+}
+
+## `deviceArgs` are written for the grDevices devices, which take `...`; the ragg devices take only
+##   their own arguments, so another one would be an error. For a device without `...`: `bg` becomes
+##   `background` if the device has no `bg` (older ragg); `type` and `antialias`, which choose a
+##   grDevices backend, are dropped; any other argument the device does not take is dropped with a
+##   warning.
+.deviceArgsFor <- function(dev, deviceArgs) {
+  fmls <- names(formals(dev))
+  if (!length(deviceArgs) || is.null(names(deviceArgs)) || "..." %in% fmls)
+    return(deviceArgs)
+  nms <- names(deviceArgs)
+  if (!"bg" %in% fmls && "background" %in% fmls && "bg" %in% nms && !"background" %in% nms)
+    names(deviceArgs)[nms == "bg"] <- "background"
+  deviceArgs[c("type", "antialias")] <- NULL
+  unknown <- setdiff(names(deviceArgs), c(fmls, ""))
+  if (length(unknown)) {
+    warning("Plots: the figure device does not take ", paste(sQuote(unknown, FALSE), collapse = ", "),
+            "; ignoring ", if (length(unknown) == 1) "it" else "them")
+    deviceArgs[unknown] <- NULL
+  }
+  deviceArgs
+}
+
+## `ggsave()` arguments for a figure of type `ggsf`: ragg's device for png, jpeg and tiff when ragg is
+##   installed and the caller named no `device`. ggsave() passes its other arguments on to that
+##   device, which does not take `type` or `antialias`, so they are dropped.
+.ggsaveArgsFor <- function(ggsf, args) {
+  if (!is.null(args[["device"]]) || !ggsf %in% names(.raggDevices) || !.raggAvailable())
+    return(args)
+  args[["device"]] <- getExportedValue("ragg", .raggDevices[[ggsf]])
+  args[c("type", "antialias")] <- NULL
+  args
 }
 
 evalAttempt <- function(subs, envir) {
