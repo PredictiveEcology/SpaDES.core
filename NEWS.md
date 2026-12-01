@@ -8,6 +8,7 @@
 ## New features
 
 * New `studyAreaFromReporting()` and `studyAreaBuffer()`, and `simInit()` support for `objects$studyAreaReporting`: `studyArea` is the area results are wanted for, buffered by the largest `.studyAreaExpectsBuffer` (metres) the modules declare and clipped to their `spatialExtent`, which may now be country codes (`"CAN"`). Users cannot change `.studyAreaExpectsBuffer`; a value in `params` is dropped with a warning. With `studyArea` alone, `simInit()` says what buffer it must already have (#550).
+* New `studyAreasDefined()`, `rasterToMatchDefined()` and `objectsDefined(x, pattern)`: for a `simList` or a `setupProject()` result, a table (or, with `file`, a `.md` report) of every module's `studyArea*` / `rasterToMatch*` objects, as declared in its metadata and as assigned in its `.inputObjects`, with the conditions and the code.
 
 * `dirnamesFromSet()` names its result by replicate id, so `as.integer(names(x))` gives the replicate numbers (`"rep01"` is named `"1"`), instead of each caller parsing them from the folder names. The values are unchanged; a test comparing them with `expect_identical()` needs `unname()`.
 
@@ -222,6 +223,8 @@
   is unchanged.
 
 ## Bug fixes
+
+* `moduleObjects(sim)` reports each module's outputs. Given a `simList`, it built the outputs table from `inputObjects()`, so it listed every input twice and no outputs.
 
 * A module's `loadOrder` metadata is kept when it contradicts a dependency inferred from objects. One such contradiction made `simInit()` drop every module's `loadOrder` and run the modules in an arbitrary order ("Could not automatically determine module order"), e.g. `Biomass_core` before `Biomass_borealDataPrep`. Now only the contradicted object dependencies are dropped, and a message names them.
 

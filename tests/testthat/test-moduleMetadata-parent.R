@@ -156,3 +156,16 @@ test_that("simInit and spades run every leaf of a parent of parents", {
   inits <- completed(mySim)[eventType == "init", moduleName]
   expect_setequal(intersect(inits, c(leaves, "midA", "midB", "top")), leaves)
 })
+
+test_that("moduleObjects(sim) reports each module's outputs, not its inputs twice", {
+  testInit(sampleModReqdPkgs)
+
+  path <- getSampleModules(tempdir())
+  sim <- simInit(modules = "randomLandscapes", paths = list(modulePath = path))
+  d <- moduleObjects(sim)
+  fromFiles <- moduleObjects(path = path, module = "randomLandscapes")
+
+  expect_setequal(d[type == "output"]$objectName, fromFiles[type == "output"]$objectName)
+  expect_setequal(d[type == "input"]$objectName, fromFiles[type == "input"]$objectName)
+  expect_true(nrow(d[type == "output"]) > 0)
+})
