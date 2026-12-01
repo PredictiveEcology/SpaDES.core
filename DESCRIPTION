@@ -148,6 +148,7 @@ Collate:
     'moduleRmdToVignette.R'
     'object-provenance.R'
     'objectSynonyms.R'
+    'objectsDefined.R'
     'options.R'
     'paths.R'
     'plotting-diagrams.R'

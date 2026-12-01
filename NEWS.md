@@ -7,6 +7,8 @@
 
 ## New features
 
+* New `studyAreasDefined()`, `rasterToMatchDefined()` and `objectsDefined(x, pattern)`: for a `simList` or a `setupProject()` result, a table (or, with `file`, a `.md` report) of every module's `studyArea*` / `rasterToMatch*` objects, as declared in its metadata and as assigned in its `.inputObjects`, with the conditions and the code.
+
 * `dirnamesFromSet()` names its result by replicate id, so `as.integer(names(x))` gives the replicate numbers (`"rep01"` is named `"1"`), instead of each caller parsing them from the folder names. The values are unchanged; a test comparing them with `expect_identical()` needs `unname()`.
 
 * New `repFiles()`: the file of each replicate directory, matched by directory and name exactly, so `rep1` does not also pick up `rep10`'s file. A replicate with no such file, or more than one, is an error.
