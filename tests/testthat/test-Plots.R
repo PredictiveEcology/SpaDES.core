@@ -335,9 +335,13 @@ test_that("Plots - base-graphics png, jpeg and tiff are saved with ragg when it 
 
 test_that("Plots - deviceArgs are fitted to a device without `...`", {
   skip_if_not_installed("ragg")
-  ## a grDevices device takes `...`: the arguments pass unchanged
+  ## a device that takes `...` gets the arguments unchanged
   args <- list(width = 10, type = "cairo", family = "serif")
-  expect_identical(.deviceArgsFor(grDevices::png, args), args)
+  withDots <- function(filename, ...) NULL
+  expect_identical(.deviceArgsFor(withDots, args), args)
+  ## so does one without `...` that names them, as grDevices::png() does on Windows
+  winPng <- function(filename, width, height, bg, family, type, antialias) NULL
+  expect_identical(.deviceArgsFor(winPng, args), args)
   expect_identical(.deviceArgsFor(ragg::agg_png, list()), list())
   ## ragg's: `type`, `antialias` dropped quietly, others it lacks dropped with a warning
   expect_no_warning(out <- .deviceArgsFor(ragg::agg_png, list(width = 10, bg = "red", type = "cairo", antialias = "none")))

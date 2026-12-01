@@ -593,10 +593,11 @@ anyPlotting <- function(.plots) {
   }
 }
 
-## `deviceArgs` are written for the grDevices devices, which take `...`; the ragg devices take only
-##   their own arguments, so another one would be an error. For a device without `...`: `bg` becomes
-##   `background` if the device has no `bg` (older ragg); `type` and `antialias`, which choose a
-##   grDevices backend, are dropped; any other argument the device does not take is dropped with a
+## `deviceArgs` are written for the grDevices devices; the ragg devices take only their own arguments,
+##   so another one would be an error. For a device without `...` (ragg's; also grDevices' png, jpeg
+##   and tiff on Windows, which name their arguments): `bg` becomes `background` if the device has no
+##   `bg` (older ragg); `type` and `antialias`, which choose a grDevices backend, are dropped if the
+##   device does not take them; any other argument the device does not take is dropped with a
 ##   warning.
 .deviceArgsFor <- function(dev, deviceArgs) {
   fmls <- names(formals(dev))
@@ -605,7 +606,7 @@ anyPlotting <- function(.plots) {
   nms <- names(deviceArgs)
   if (!"bg" %in% fmls && "background" %in% fmls && "bg" %in% nms && !"background" %in% nms)
     names(deviceArgs)[nms == "bg"] <- "background"
-  deviceArgs[c("type", "antialias")] <- NULL
+  deviceArgs[setdiff(c("type", "antialias"), fmls)] <- NULL
   unknown <- setdiff(names(deviceArgs), c(fmls, ""))
   if (length(unknown)) {
     warning("Plots: the figure device does not take ", paste(sQuote(unknown, FALSE), collapse = ", "),
