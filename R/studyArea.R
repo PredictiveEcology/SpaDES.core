@@ -25,7 +25,7 @@
 #' @param studyAreaReporting A `SpatVector` or `sf` polygon: the area the user wants
 #'   results for.
 #' @param modules Character. Module names. A parent module brings in its children.
-#' @param path The module path.
+#' @param path The module path(s); each module is looked for in each.
 #' @param destinationPath Folder that country polygons (`geodata::gadm()`) are downloaded to.
 #'
 #' @return `studyArea`, of the same class as `studyAreaReporting`, with attributes
@@ -45,6 +45,14 @@ studyAreaFromReporting <- function(studyAreaReporting, modules,
                                    destinationPath = getOption("reproducible.destinationPath", tempdir())) {
   needs <- .studyAreaNeedsFromFiles(modules, path)
   .studyAreaBuild(studyAreaReporting, needs, destinationPath)
+}
+
+#' @describeIn studyAreaFromReporting The largest `.studyAreaExpectsBuffer` of `modules`
+#'   (metres; `0` if none), with attribute `bufferFrom`, the module it comes from.
+#' @export
+studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
+  w <- .studyAreaWidth(.studyAreaNeedsFromFiles(modules, path))
+  structure(w$width, bufferFrom = w$from)
 }
 
 ## `.studyAreaExpectsBuffer` is read-only for users: drop it from `.globals` and from every
@@ -86,7 +94,9 @@ studyAreaFromReporting <- function(studyAreaReporting, modules,
   todo <- unlist(modules)
   while (length(todo)) {
     m <- todo[1]; todo <- todo[-1]
-    md <- moduleMetadata(module = m, path = path)
+    p <- Find(function(pp) file.exists(file.path(pp, m, paste0(m, ".R"))), path)
+    if (is.null(p)) stop("Module ", m, " is not in ", paste(path, collapse = ", "), call. = FALSE)
+    md <- moduleMetadata(module = m, path = p)
     pars <- md[["parameters"]]
     buf <- if (".studyAreaExpectsBuffer" %in% pars[["paramName"]])
       pars[["default"]][[match(".studyAreaExpectsBuffer", pars[["paramName"]])]]

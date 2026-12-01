@@ -7,7 +7,7 @@
 
 ## New features
 
-* New `studyAreaFromReporting()`, and `simInit()` support for `objects$studyAreaReporting`: `studyArea` is the area results are wanted for, buffered by the largest `.studyAreaExpectsBuffer` (metres) the modules declare and clipped to their `spatialExtent`, which may now be country codes (`"CAN"`). Users cannot change `.studyAreaExpectsBuffer`; a value in `params` is dropped with a warning. With `studyArea` alone, `simInit()` says what buffer it must already have (#550).
+* New `studyAreaFromReporting()` and `studyAreaBuffer()`, and `simInit()` support for `objects$studyAreaReporting`: `studyArea` is the area results are wanted for, buffered by the largest `.studyAreaExpectsBuffer` (metres) the modules declare and clipped to their `spatialExtent`, which may now be country codes (`"CAN"`). Users cannot change `.studyAreaExpectsBuffer`; a value in `params` is dropped with a warning. With `studyArea` alone, `simInit()` says what buffer it must already have (#550).
 
 * `dirnamesFromSet()` names its result by replicate id, so `as.integer(names(x))` gives the replicate numbers (`"rep01"` is named `"1"`), instead of each caller parsing them from the folder names. The values are unchanged; a test comparing them with `expect_identical()` needs `unname()`.
 

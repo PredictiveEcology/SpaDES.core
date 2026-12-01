@@ -2,6 +2,7 @@
 % Please edit documentation in R/studyArea.R
 \name{studyAreaFromReporting}
 \alias{studyAreaFromReporting}
+\alias{studyAreaBuffer}
 \title{Build \code{studyArea} from the area a user wants results for}
 \usage{
 studyAreaFromReporting(
@@ -10,6 +11,8 @@ studyAreaFromReporting(
   path = getOption("spades.modulePath"),
   destinationPath = getOption("reproducible.destinationPath", tempdir())
 )
+
+studyAreaBuffer(modules, path = getOption("spades.modulePath"))
 }
 \arguments{
 \item{studyAreaReporting}{A \code{SpatVector} or \code{sf} polygon: the area the user wants
@@ -17,7 +20,7 @@ results for.}
 
 \item{modules}{Character. Module names. A parent module brings in its children.}
 
-\item{path}{The module path.}
+\item{path}{The module path(s); each module is looked for in each.}
 
 \item{destinationPath}{Folder that country polygons (\code{geodata::gadm()}) are downloaded to.}
 }
@@ -49,6 +52,12 @@ With both, it checks that \code{studyArea} covers \code{studyAreaReporting} plus
 \code{studyArea} only, it cannot tell whether \code{studyArea} is already buffered, so it ends with
 a message saying what buffer the modules need.
 }
+\section{Functions}{
+\itemize{
+\item \code{studyAreaBuffer()}: The largest \code{.studyAreaExpectsBuffer} of \code{modules}
+(metres; \code{0} if none), with attribute \code{bufferFrom}, the module it comes from.
+
+}}
 \examples{
 \dontrun{
   sar <- terra::vect("POLYGON ((-1500000 7500000, -1450000 7500000, -1450000 7550000,

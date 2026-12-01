@@ -61,6 +61,14 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   sa <- studyAreaFromReporting(sar, "grp", path = modPath)   # children of the parent
   expect_identical(attr(sa, "buffer"), 5000)
 
+  ## studyAreaBuffer(): the value alone; modules found across several module paths
+  modPath2 <- file.path(tmpdir, "modules2")
+  writeSAModule(modPath2, "otherMod", 7000)
+  b <- studyAreaBuffer(c("vegMod", "otherMod"), path = c(modPath, modPath2))
+  expect_equal(as.numeric(b), 7000)
+  expect_identical(attr(b, "bufferFrom"), "otherMod")
+  expect_error(studyAreaBuffer("noSuchMod", path = modPath), "noSuchMod is not in")
+
   sa <- studyAreaFromReporting(sar, c("dataMod", "naMod"), path = modPath)   # nothing needs a buffer
   expect_identical(attr(sa, "buffer"), 0)
   expect_equal(sum(terra::expanse(sa)), sum(terra::expanse(sar)))
