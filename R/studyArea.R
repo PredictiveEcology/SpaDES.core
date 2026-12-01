@@ -122,9 +122,10 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
   list(width = max(buf), from = needs[["module"]][which.max(buf)])
 }
 
-## An unset `spatialExtent`: the default `terra::ext(rep(0, 4))`, NULL or NA
+## An unset `spatialExtent`: the default `terra::ext(rep(0, 4))`, NULL, NA, or an empty list
+## (what moduleMetadata() gives for a module that leaves `spatialExtent` out)
 .spatialExtentIsUnset <- function(e) {
-  if (is.null(e) || (is.atomic(e) && all(is.na(e)))) return(TRUE)
+  if (!length(e) || (is.atomic(e) && all(is.na(e)))) return(TRUE)
   if (isExtents(e)) return(all(as.vector(terra::ext(as.vector(e))) == 0))
   FALSE
 }

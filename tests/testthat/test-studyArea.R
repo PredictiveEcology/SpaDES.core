@@ -61,6 +61,14 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   sa <- studyAreaFromReporting(sar, "grp", path = modPath)   # children of the parent
   expect_identical(attr(sa, "buffer"), 5000)
 
+  ## a module that leaves spatialExtent out of its metadata (moduleMetadata() gives list())
+  bareDir <- file.path(modPath, "bareMod"); dir.create(bareDir)
+  writeLines('defineModule(sim, list(name = "bareMod", version = list(bareMod = "0.0.1"),
+    parameters = bindrows(defineParameter(".studyAreaExpectsBuffer", "numeric", 3000, 0, NA, "")),
+    inputObjects = bindrows(), outputObjects = bindrows(), reqdPkgs = list()))', file.path(bareDir, "bareMod.R"))
+  sa <- suppressMessages(studyAreaFromReporting(sar, "bareMod", path = modPath))
+  expect_identical(attr(sa, "buffer"), 3000)
+
   ## studyAreaBuffer(): the value alone; modules found across several module paths
   modPath2 <- file.path(tmpdir, "modules2")
   writeSAModule(modPath2, "otherMod", 7000)
