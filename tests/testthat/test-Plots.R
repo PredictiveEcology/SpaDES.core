@@ -302,6 +302,93 @@ test_that("Plots - base R fn (non-gg result)", {
   expect_true(any(grepl("hist_test", files) & endsWith(files, ".png")))
   expect_true(any(grepl("hist_test", files) & grepl("_data\\.qs2$", files)))
   expect_equal(NROW(outputs(simOut)), 2L)
+  ## the device that wrote the png is recorded as its fun and package
+  pngRow <- outputs(simOut)[endsWith(outputs(simOut)$file, ".png"), ]
+  expect_identical(c(pngRow$package, pngRow$fun),
+                   if (requireNamespace("ragg", quietly = TRUE)) c("ragg", "agg_png") else c("grDevices", "png"))
+})
+
+test_that("Plots - base-graphics png, jpeg and tiff are saved with ragg when it is installed", {
+  skip_if_not_installed("ragg")
+  expect_identical(.figureDevice("png")$name, "ragg::agg_png")
+  expect_identical(.figureDevice("jpeg")$name, "ragg::agg_jpeg")
+  expect_identical(.figureDevice("tiff")$name, "ragg::agg_tiff")
+  expect_identical(.figureDevice("png")$fun, ragg::agg_png)
+  expect_identical(.figureDevice("pdf")$name, "grDevices::pdf")
+  expect_identical(.figureDevice("bmp")$name, "grDevices::bmp")
+
+  ## deviceArgs written for grDevices::png(): `type` and `antialias` are dropped, `bg` is kept
+  tmpdir <- withr::local_tempdir()
+  expect_no_warning(
+    Plots(data = data.frame(a = 1:10), fn = function(d, ...) hist(d$a), filename = "h",
+          path = tmpdir, types = "png",
+          deviceArgs = list(width = 300, height = 200, bg = "transparent", type = "cairo", antialias = "none"))
+  )
+  f <- file.path(tmpdir, "h.png")
+  expect_true(file.exists(f))
+  skip_if_not_installed("png")
+  img <- png::readPNG(f)
+  expect_identical(dim(img)[1:2], c(200L, 300L))
+  expect_identical(dim(img)[3], 4L)
+  expect_equal(img[1, 1, 4], 0) # the transparent background
+})
+
+test_that("Plots - deviceArgs are fitted to a device without `...`", {
+  skip_if_not_installed("ragg")
+  ## a device that takes `...` gets the arguments unchanged
+  args <- list(width = 10, type = "cairo", family = "serif")
+  withDots <- function(filename, ...) NULL
+  expect_identical(.deviceArgsFor(withDots, args), args)
+  ## so does one without `...` that names them, as grDevices::png() does on Windows
+  winPng <- function(filename, width, height, bg, family, type, antialias) NULL
+  expect_identical(.deviceArgsFor(winPng, args), args)
+  expect_identical(.deviceArgsFor(ragg::agg_png, list()), list())
+  ## ragg's: `type`, `antialias` dropped quietly, others it lacks dropped with a warning
+  expect_no_warning(out <- .deviceArgsFor(ragg::agg_png, list(width = 10, bg = "red", type = "cairo", antialias = "none")))
+  expect_identical(out, list(width = 10, bg = "red"))
+  expect_warning(out <- .deviceArgsFor(ragg::agg_png, list(width = 10, family = "serif")),
+                 "does not take 'family'")
+  expect_identical(out, list(width = 10))
+  ## a device with `background` but no `bg` (older ragg) gets `bg` as `background`
+  oldRagg <- function(filename, width, height, background) NULL
+  expect_identical(.deviceArgsFor(oldRagg, list(bg = "red", width = 5)), list(background = "red", width = 5))
+})
+
+test_that("Plots - ggsave() gets ragg's device unless ggsaveArgs names one", {
+  skip_if_not_installed("ragg")
+  skip_if_not_installed("ggplot2")
+  args <- .ggsaveArgsFor("png", list(filename = "a.png", type = "cairo", antialias = "none", width = 3))
+  expect_identical(args$device, ragg::agg_png)
+  expect_null(args$type)
+  expect_null(args$antialias)
+  expect_identical(args$width, 3)
+  expect_identical(.ggsaveArgsFor("jpeg", list())$device, ragg::agg_jpeg)
+  expect_identical(.ggsaveArgsFor("tiff", list())$device, ragg::agg_tiff)
+  expect_identical(.ggsaveArgsFor("png", list(device = "png", type = "cairo")), list(device = "png", type = "cairo"))
+  expect_null(.ggsaveArgsFor("pdf", list())$device)
+  expect_null(.ggsaveArgsFor("svg", list())$device)
+
+  ## end to end, with a `type` that ragg's device would reject
+  tmpdir <- withr::local_tempdir()
+  gg <- ggplot2::ggplot(data.frame(a = rnorm(20)), ggplot2::aes(a)) + ggplot2::geom_histogram(bins = 5)
+  expect_no_error(
+    Plots(data = gg, filename = "g", path = tmpdir, types = "png",
+          ggsaveArgs = list(width = 3, height = 2, dpi = 100, type = "cairo"))
+  )
+  expect_true(file.exists(file.path(tmpdir, "g.png")))
+})
+
+test_that("Plots - figures fall back to grDevices when ragg is not installed", {
+  local_mocked_bindings(.raggAvailable = function() FALSE)
+  expect_identical(.figureDevice("png")$name, "grDevices::png")
+  expect_identical(.figureDevice("png")$fun, grDevices::png)
+  args <- list(filename = "a.png", type = "cairo")
+  expect_identical(.ggsaveArgsFor("png", args), args)
+
+  tmpdir <- withr::local_tempdir()
+  Plots(data = data.frame(a = 1:10), fn = function(d, ...) hist(d$a), filename = "h",
+        path = tmpdir, types = "png", deviceArgs = list(width = 300, height = 200))
+  expect_true(file.exists(file.path(tmpdir, "h.png")))
 })
 
 test_that("Plots - terra SpatRaster and SpatVector", {
