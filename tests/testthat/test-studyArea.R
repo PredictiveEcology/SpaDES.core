@@ -81,7 +81,8 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_identical(attr(sa, "buffer"), 0)
   expect_equal(sum(terra::expanse(sa)), sum(terra::expanse(sar)))
 
-  sa <- studyAreaFromReporting(sf::st_as_sf(sar), "fireMod", path = modPath)
+  skip_if_not_installed("sf")
+  sa <- suppressMessages(studyAreaFromReporting(sf::st_as_sf(sar), "fireMod", path = modPath))
   expect_true(inherits(sa, "sf"))
 })
 
@@ -124,8 +125,9 @@ test_that("spatialExtent accepts country codes", {
   expect_identical(md$spatialExtent, "CAN")
 
   skip_on_cran()
-  skip_if_offline()
   skip_if_not_installed("geodata")
+  skip_if_not_installed("curl") # skip_if_offline() needs it
+  skip_if_offline()
   ## straddles the 49th parallel at the BC-Washington border
   sar <- terra::vect("POLYGON ((-120.5 48.8, -119.5 48.8, -119.5 49.4, -120.5 49.4, -120.5 48.8))",
                      crs = "EPSG:4326")
