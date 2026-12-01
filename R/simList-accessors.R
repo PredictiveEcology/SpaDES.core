@@ -3582,7 +3582,7 @@ moduleObjects <- function(sim, module, path, byEvent = FALSE) {
     a <- Map(nam = unlist(unname(module)),
         mod = module, function(mod, nam) inputObjects(sim, module = mod))
     b <- Map(nam = unlist(unname(module)),
-             mod = module, function(mod, nam) inputObjects(sim, module = mod))
+             mod = module, function(mod, nam) outputObjects(sim, module = mod))
     a <- rbindlist(a, idcol = "module", fill = TRUE)
     b <- rbindlist(b, idcol = "module", fill = TRUE)
   } else {

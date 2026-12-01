@@ -221,6 +221,8 @@
 
 ## Bug fixes
 
+* `moduleObjects(sim)` reports each module's outputs. Given a `simList`, it built the outputs table from `inputObjects()`, so it listed every input twice and no outputs.
+
 * A module's `loadOrder` metadata is kept when it contradicts a dependency inferred from objects. One such contradiction made `simInit()` drop every module's `loadOrder` and run the modules in an arbitrary order ("Could not automatically determine module order"), e.g. `Biomass_core` before `Biomass_borealDataPrep`. Now only the contradicted object dependencies are dropped, and a message names them.
 
 * `repFiles()` finds each replicate's file on Windows when the replicate folder's path holds backslashes, e.g. a `tempdir()` with `/rep1` appended. It compared `dirname()` of the files, which gives forward slashes on Windows, with the folder as written, so every replicate stopped with "found 0" (PredictiveEcology/fireSenseUtils#267). Both sides now go through `fs::path_tidy()` before they are compared. It is textual (forward slashes for backslashes, `//` collapsed, no trailing `/`), so nothing is resolved as `normalizePath()` would, and a folder written `out//rep1` or `out/rep1/` also matches. `dirnamesFromSet()` matches on the paths with each backslash replaced by a forward slash, so it also finds replicate folders in backslash-only paths, and returns them as spelled in `files`.
