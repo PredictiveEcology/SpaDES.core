@@ -120,6 +120,18 @@ parameter, e.g.
 }
 }
 
+\section{Parameter read by simInit() from each module}{
+
+
+\code{.studyAreaExpectsBuffer} (declared only; \code{NA} in the module template): metres that the
+module's processes reach beyond the area results are wanted for, e.g. fire spread or seed
+dispersal. \code{NA} or \code{0} means no buffer is needed. The module itself does not read it.
+\code{\link[=simInit]{simInit()}} buffers \code{studyAreaReporting} by the largest value among the modules to make
+\code{studyArea}; see \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}}. It is read-only for users: \code{\link[=simInit]{simInit()}} drops
+it, with a warning, from \code{params$.globals} and from any module's \code{params}. Its default may
+be a call that needs no data; it is evaluated before any \code{.inputObjects} runs.
+}
+
 \seealso{
 \code{\link[=defineParameter]{defineParameter()}}, \code{\link[=simInit]{simInit()}}, \code{\link[=spades]{spades()}}, \code{\link[=Plots]{Plots()}}, \code{\link[=saveFiles]{saveFiles()}},
 \code{\link[=newModule]{newModule()}}

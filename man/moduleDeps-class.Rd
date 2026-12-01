@@ -25,8 +25,9 @@ Modules listed here will be loaded with this module.}
 \item{\code{version}}{The module version as a \code{numeric_version}.
 Semantic versioning is assumed \url{https://semver.org/}.}
 
-\item{\code{spatialExtent}}{Specifies the module's spatial extent as an
-\code{Raster::Extent} or \code{terra::SpatExtent} object. Default is \code{NA}.}
+\item{\code{spatialExtent}}{Where the module is valid: a \code{Raster::Extent} or \code{terra::SpatExtent}
+(longitude and latitude), or ISO3 country codes, e.g. \code{"CAN"}.
+See \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}}.}
 
 \item{\code{timeframe}}{Specifies the valid timeframe for which the module was
 designed to simulate. Must be a \code{\link[=POSIXt]{POSIXt()}}
