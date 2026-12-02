@@ -114,8 +114,8 @@
 #'
 #' `.studyAreaExpectsBuffer` (declared only; `NA` in the module template): metres that the
 #' module's processes reach beyond the area results are wanted for, e.g. fire spread or seed
-#' dispersal. `NA` or `0` means no buffer is needed; a module without the parameter needs an
-#' unknown buffer. The module itself does not read it. [simInit()] buffers
+#' dispersal. `0` means no buffer is needed; `NA`, or a module without the parameter, means the
+#' buffer is unknown. The module itself does not read it. [simInit()] buffers
 #' `studyAreaReporting` by the largest value among the modules to make `studyArea`, when
 #' nothing else supplies `studyArea`; see [studyAreaFromReporting()]. The module sets it; a user
 #' may change it like any parameter. Its default may be a call that needs no data; it is
