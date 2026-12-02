@@ -92,6 +92,12 @@ writes a \code{.tar.gz} bundle. Higher is smaller but slower.\cr
 \tab  This is used in \code{simInit}; if set to \code{TRUE} then the \code{.inputObjects}
 function will be run; if \code{FALSE}, then it will be skipped.\cr
 
+\code{spades.verboseStudyArea} \tab \code{getOption("reproducible.verbose")}
+\tab The messages and warnings of \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}} and of \code{simInit()} about
+\code{studyArea}, \code{studyAreaReporting} and the buffer. \code{0} or less turns them off, and
+\code{simInit()} then skips the check that a supplied \code{studyArea} covers
+\code{studyAreaReporting} plus the buffer.\cr
+
 \code{spades.studyAreaFromReporting} \tab \code{TRUE}
 \tab If \code{FALSE}, \code{simInit()} (and \code{SpaDES.project::setupProject()}) never build
 \code{studyArea} from \code{studyAreaReporting}; \code{studyArea} is left to the user or the

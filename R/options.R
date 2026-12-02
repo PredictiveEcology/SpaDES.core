@@ -87,6 +87,12 @@
 #'     \tab  This is used in `simInit`; if set to `TRUE` then the `.inputObjects`
 #'           function will be run; if `FALSE`, then it will be skipped.\cr
 #'
+#'   `spades.verboseStudyArea` \tab `getOption("reproducible.verbose")`
+#'     \tab The messages and warnings of [studyAreaFromReporting()] and of `simInit()` about
+#'           `studyArea`, `studyAreaReporting` and the buffer. `0` or less turns them off, and
+#'           `simInit()` then skips the check that a supplied `studyArea` covers
+#'           `studyAreaReporting` plus the buffer.\cr
+#'
 #'   `spades.studyAreaFromReporting` \tab `TRUE`
 #'     \tab If `FALSE`, `simInit()` (and `SpaDES.project::setupProject()`) never build
 #'           `studyArea` from `studyAreaReporting`; `studyArea` is left to the user or the

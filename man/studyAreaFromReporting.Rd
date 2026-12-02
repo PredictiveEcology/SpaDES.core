@@ -27,7 +27,7 @@ results for.}
 
 \item{path}{The module path(s); each module is looked for in each.}
 
-\item{destinationPath}{Folder that country polygons (\code{geodata::gadm()}) are downloaded to.}
+\item{destinationPath}{Folder that country outlines (\code{geodata::world()}) are downloaded to.}
 
 \item{params}{Optional. Parameters as for \code{\link[=simInit]{simInit()}}: a \code{.studyAreaExpectsBuffer} in a
 module's element replaces that module's default; one in \code{.globals} replaces it for every
@@ -58,9 +58,10 @@ fire in metres); it is evaluated when the module file is read, before any
 \code{.studyAreaExpectsBuffer} of \code{modules}, then clips the result to the area where every
 module's \code{spatialExtent} holds. A warning says if part of \code{studyAreaReporting} itself is
 outside that area; a message gives the share of the buffer that clipping removed, and
-names the modules whose buffer is unknown. A country outline is simplified to about 100 m
-once (Canada: about 15 s) and kept in \code{destinationPath}; after that the clip takes well
-under a second.
+names the modules whose buffer is unknown. Country outlines come from
+\code{geodata::world()} at its coarsest resolution: one small download, kept in
+\code{destinationPath}, after which the clip takes well under a second. If it cannot be had
+(offline, nothing on disk), a message says so and \code{studyArea} is not clipped to it.
 
 \code{\link[=simInit]{simInit()}} does this itself when \code{objects} has \code{studyAreaReporting} and nothing supplies
 \code{studyArea}: not \code{objects}, \code{inputs}, \code{alreadyRun}, nor any module (one that lists

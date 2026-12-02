@@ -1,3 +1,6 @@
+## testInit() sets reproducible.verbose = FALSE, which spades.verboseStudyArea falls back to
+withr::local_options(list(spades.verboseStudyArea = 1))
+
 ## studyAreaFromReporting() and simInit(objects = list(studyAreaReporting = ...)) (#550)
 
 writeSAModule <- function(modPath, name, buffer = NULL, spatialExtent = "terra::ext(rep(0, 4))",
@@ -157,6 +160,18 @@ test_that("spatialExtent accepts country codes", {
   md <- moduleMetadata(module = "canMod", path = modPath)
   expect_identical(md$spatialExtent, "CAN")
 
+  ## no outline (offline, nothing on disk): a message, and studyArea is not clipped
+  skip_if_not_installed("geodata")
+  sar <- terra::vect("POLYGON ((-120.5 48.8, -119.5 48.8, -119.5 49.4, -120.5 49.4, -120.5 48.8))",
+                     crs = "EPSG:4326")
+  local({
+    local_mocked_bindings(world = function(...) NULL, .package = "geodata")
+    expect_message(sa <- studyAreaFromReporting(sar, "canMod", path = modPath,
+                                                destinationPath = file.path(tmpdir, "offline")),
+                   "Could not get the outline of country 'CAN'.*not clipped")
+    expect_equal(sum(terra::expanse(sa)), sum(terra::expanse(sar)))
+  })
+
   skip_on_cran()
   skip_if_not_installed("geodata")
   skip_if_not_installed("curl") # skip_if_offline() needs it
@@ -255,6 +270,17 @@ test_that("simInit with studyArea only says what buffer it needs; with both, che
   expect_no_warning(simInit(modules = "fireMod", paths = list(modulePath = modPath),
                             objects = list(studyArea = terra::buffer(sar, 25000),
                                            studyAreaReporting = sar)))
+
+
+  ## spades.verboseStudyArea = 0: no message, no warning, no check
+  withr::with_options(list(spades.verboseStudyArea = 0), {
+    msgs <- capture_messages(simInit(modules = "fireMod", paths = list(modulePath = modPath),
+                                     objects = list(studyArea = sar)))
+    expect_false(any(grepl("You supplied studyArea", msgs)))
+    expect_no_warning(simInit(modules = "fireMod", paths = list(modulePath = modPath),
+                              objects = list(studyArea = sar, studyAreaReporting = sar)))
+    expect_no_message(studyAreaFromReporting(sar, "fireMod", path = modPath), message = "studyArea")
+  })
 })
 
 test_that("simInit: a module that creates studyArea, or declares no buffer", {
