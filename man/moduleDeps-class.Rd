@@ -25,7 +25,9 @@ Modules listed here will be loaded with this module.}
 \item{\code{version}}{The module version as a \code{numeric_version}.
 Semantic versioning is assumed \url{https://semver.org/}.}
 
-\item{\code{spatialExtent}}{Where the module is valid: a \code{Raster::Extent} or \code{terra::SpatExtent}
+\item{\code{spatialExtent}}{Where the module's code and science are valid, whatever data it is
+given (a hard limit, not the extent of its default data): a
+\code{Raster::Extent} or \code{terra::SpatExtent}
 (longitude and latitude), or ISO3 country codes, e.g. \code{"CAN"}.
 See \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}}.}
 

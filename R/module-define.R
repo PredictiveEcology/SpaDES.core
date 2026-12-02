@@ -70,10 +70,13 @@ moduleDefaults <- list(
 #'                        The module developer should update manually this with each change
 #'                        that is made to the module. See <https://semver.org/>
 #'                        for a widely accepted standard for version numbering.\cr
-#'    `spatialExtent` \tab Where the module's data and science are valid: one or more
-#'                              ISO3 country codes, e.g. `"CAN"`, or a `terra::ext()` in
-#'                              longitude and latitude. The default `terra::ext(rep(0, 4))`
-#'                              means anywhere. [simInit()] and [studyAreaFromReporting()]
+#'    `spatialExtent` \tab A hard limit: where the module's code and science are valid,
+#'                              whatever data it is given. Not where its default data come
+#'                              from: a module whose defaults are Canadian, but which runs
+#'                              on any data supplied, leaves it unset. One or more ISO3
+#'                              country codes, e.g. `"CAN"`, or a `terra::ext()` in longitude
+#'                              and latitude. The default `terra::ext(rep(0, 4))` means
+#'                              anywhere. [simInit()] and [studyAreaFromReporting()]
 #'                              clip a `studyArea` they build from `studyAreaReporting` to it.\cr
 #'    `timeframe` \tab Vector (length 2) of `POSIXt` dates specifying the temporal extent
 #'                          of the module. Currently unimplemented.

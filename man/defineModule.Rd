@@ -56,10 +56,13 @@ if a character or numeric are supplied).
 The module developer should update manually this with each change
 that is made to the module. See \url{https://semver.org/}
 for a widely accepted standard for version numbering.\cr
-\code{spatialExtent} \tab Where the module's data and science are valid: one or more
-ISO3 country codes, e.g. \code{"CAN"}, or a \code{terra::ext()} in
-longitude and latitude. The default \code{terra::ext(rep(0, 4))}
-means anywhere. \code{\link[=simInit]{simInit()}} and \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}}
+\code{spatialExtent} \tab A hard limit: where the module's code and science are valid,
+whatever data it is given. Not where its default data come
+from: a module whose defaults are Canadian, but which runs
+on any data supplied, leaves it unset. One or more ISO3
+country codes, e.g. \code{"CAN"}, or a \code{terra::ext()} in longitude
+and latitude. The default \code{terra::ext(rep(0, 4))} means
+anywhere. \code{\link[=simInit]{simInit()}} and \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}}
 clip a \code{studyArea} they build from \code{studyAreaReporting} to it.\cr
 \code{timeframe} \tab Vector (length 2) of \code{POSIXt} dates specifying the temporal extent
 of the module. Currently unimplemented.

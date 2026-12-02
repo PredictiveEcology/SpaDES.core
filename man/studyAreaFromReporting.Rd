@@ -33,8 +33,10 @@ A module that spreads something across the landscape (fire, seeds, animals) need
 area it simulates to reach past the area the user wants results for, or it gets edge
 effects. Each module says how far with its \code{.studyAreaExpectsBuffer} parameter (metres;
 \code{0} or \code{NA}: no buffer needed). A module that does not declare the parameter needs an
-unknown buffer, not none. Each module also says where its data are valid with its \code{spatialExtent}
-metadata (a country code such as \code{"CAN"}, or a \code{SpatExtent} in longitude and latitude).
+unknown buffer, not none. A module whose code or science is valid only in some region says
+so with its \code{spatialExtent} metadata (a country code such as \code{"CAN"}, or a \code{SpatExtent} in
+longitude and latitude). That is a hard limit, not where the module's default data come
+from.
 }
 \details{
 \code{.studyAreaExpectsBuffer} is the module's to declare, not the user's: a value in

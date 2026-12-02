@@ -108,7 +108,9 @@ setMethod("._outputObjectsDF",
 #' @slot version        The module version as a `numeric_version`.
 #'                      Semantic versioning is assumed <https://semver.org/>.
 #'
-#' @slot spatialExtent  Where the module is valid: a `Raster::Extent` or `terra::SpatExtent`
+#' @slot spatialExtent  Where the module's code and science are valid, whatever data it is
+#'                      given (a hard limit, not the extent of its default data): a
+#'                      `Raster::Extent` or `terra::SpatExtent`
 #'                      (longitude and latitude), or ISO3 country codes, e.g. `"CAN"`.
 #'                      See [studyAreaFromReporting()].
 #'

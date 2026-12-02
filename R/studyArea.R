@@ -4,8 +4,10 @@
 #' area it simulates to reach past the area the user wants results for, or it gets edge
 #' effects. Each module says how far with its `.studyAreaExpectsBuffer` parameter (metres;
 #' `0` or `NA`: no buffer needed). A module that does not declare the parameter needs an
-#' unknown buffer, not none. Each module also says where its data are valid with its `spatialExtent`
-#' metadata (a country code such as `"CAN"`, or a `SpatExtent` in longitude and latitude).
+#' unknown buffer, not none. A module whose code or science is valid only in some region says
+#' so with its `spatialExtent` metadata (a country code such as `"CAN"`, or a `SpatExtent` in
+#' longitude and latitude). That is a hard limit, not where the module's default data come
+#' from.
 #'
 #' `.studyAreaExpectsBuffer` is the module's to declare, not the user's: a value in
 #' `params$.globals` or in a module's `params` is dropped with a warning. Its default may be
@@ -150,7 +152,7 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
   FALSE
 }
 
-## The area where every module's data are valid, as one SpatVector in `crs`; NULL if no module says
+## The area where every module is valid (its spatialExtent), as one SpatVector in `crs`; NULL if no module says
 ## `within`: a SpatVector (in `crs`) of the area that matters; a country outline is cropped to its
 ## extent first, so only that piece is projected and dissolved (the whole of Canada is 3.9 million vertices)
 .studyAreaValidArea <- function(spatialExtents, crs, destinationPath, within = NULL) {
@@ -220,14 +222,14 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
             if (length(w$unknown)) paste0("; ", .studyAreaUnknownText(w$unknown)))
   valid <- .studyAreaValidArea(needs[["spatialExtent"]], terra::crs(sar), destinationPath, within = sa)
   if (!is.null(valid) && !length(valid)) {
-    warning("No part of studyAreaReporting or its buffer is where every module's data are valid ",
+    warning("No part of studyAreaReporting or its buffer is where every module is valid ",
             "(their spatialExtent); studyArea is not clipped to it", call. = FALSE)
   } else if (!is.null(valid)) {
     areaSAR <- sum(terra::expanse(sar))
     outsideSAR <- terra::erase(terra::aggregate(sar), valid)
     lostSAR <- if (length(outsideSAR)) sum(terra::expanse(outsideSAR)) / areaSAR else 0
     if (lostSAR > 1e-3)
-      warning(sprintf("%.1f%% of studyAreaReporting is outside the area where the modules' data are valid ",
+      warning(sprintf("%.1f%% of studyAreaReporting is outside the area where the modules are valid ",
                       100 * lostSAR), "(their spatialExtent); that part is not in studyArea", call. = FALSE)
     before <- sum(terra::expanse(sa))
     sa <- terra::crop(sa, valid)
