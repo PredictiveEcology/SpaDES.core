@@ -3,8 +3,8 @@
 #' A module that spreads something across the landscape (fire, seeds, animals) needs the
 #' area it simulates to reach past the area the user wants results for, or it gets edge
 #' effects. Each module says how far with its `.studyAreaExpectsBuffer` parameter (metres;
-#' `0` or `NA`: no buffer needed). A module that does not declare the parameter needs an
-#' unknown buffer, not none. A module whose code or science is valid only in some region says
+#' `0`: no buffer needed). A module that does not declare the parameter, or gives a value that
+#' is not one number `>= 0` (e.g. `NA`), needs an unknown buffer, not none. A module whose code or science is valid only in some region says
 #' so with its `spatialExtent` metadata (a country code such as `"CAN"`, or a `SpatExtent` in
 #' longitude and latitude). That is a hard limit, not where the module's default data come
 #' from.

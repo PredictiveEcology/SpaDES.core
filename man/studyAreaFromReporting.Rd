@@ -41,8 +41,8 @@ module that declares the parameter (a module's own element wins), as in \code{\l
 A module that spreads something across the landscape (fire, seeds, animals) needs the
 area it simulates to reach past the area the user wants results for, or it gets edge
 effects. Each module says how far with its \code{.studyAreaExpectsBuffer} parameter (metres;
-\code{0} or \code{NA}: no buffer needed). A module that does not declare the parameter needs an
-unknown buffer, not none. A module whose code or science is valid only in some region says
+\code{0}: no buffer needed). A module that does not declare the parameter, or gives a value that
+is not one number \verb{>= 0} (e.g. \code{NA}), needs an unknown buffer, not none. A module whose code or science is valid only in some region says
 so with its \code{spatialExtent} metadata (a country code such as \code{"CAN"}, or a \code{SpatExtent} in
 longitude and latitude). That is a hard limit, not where the module's default data come
 from.
