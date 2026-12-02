@@ -178,20 +178,17 @@ test_that("simInit builds studyArea from studyAreaReporting before .inputObjects
   expect_identical(attr(sim$studyArea, "buffer"), 20000)
   expect_equal(sim$seen_vegMod, sum(terra::expanse(sim$studyArea)))
 
-  ## read-only for users: a value in a module's params or in .globals is dropped, with a warning
-  expect_warning(sim <- simInit(modules = c("fireMod", "vegMod"), paths = list(modulePath = modPath),
-                                params = list(fireMod = list(.studyAreaExpectsBuffer = 1000)),
-                                objects = list(studyAreaReporting = sar)),
-                 "ignoring it in params\\$fireMod")
-  expect_identical(attr(sim$studyArea, "buffer"), 20000)
-  expect_identical(params(sim)$fireMod$.studyAreaExpectsBuffer, 20000)
+  ## a user may change it: in a module's params, or for all modules in .globals
+  sim <- suppressMessages(simInit(modules = c("fireMod", "vegMod"), paths = list(modulePath = modPath),
+                                  params = list(fireMod = list(.studyAreaExpectsBuffer = 1000)),
+                                  objects = list(studyAreaReporting = sar)))
+  expect_identical(attr(sim$studyArea, "buffer"), 5000)
+  expect_identical(attr(sim$studyArea, "bufferFrom"), "vegMod")
 
-  expect_warning(sim <- simInit(modules = c("fireMod", "vegMod"), paths = list(modulePath = modPath),
-                                params = list(.globals = list(.studyAreaExpectsBuffer = 1)),
-                                objects = list(studyAreaReporting = sar)),
-                 "ignoring it in params\\$.globals")
-  expect_identical(attr(sim$studyArea, "buffer"), 20000)
-  expect_identical(params(sim)$vegMod$.studyAreaExpectsBuffer, 5000)
+  sim <- suppressMessages(simInit(modules = c("fireMod", "vegMod"), paths = list(modulePath = modPath),
+                                  params = list(.globals = list(.studyAreaExpectsBuffer = 30000)),
+                                  objects = list(studyAreaReporting = sar)))
+  expect_identical(attr(sim$studyArea, "buffer"), 30000)
 })
 
 test_that("simInit with studyArea only says what buffer it needs; with both, checks coverage", {

@@ -17,7 +17,7 @@
     defineParameter(".studyAreaExpectsBuffer", "numeric", NA, 0, NA,
                     "Metres that this module's processes (e.g., fire spread, seed dispersal) reach",
                     "beyond the area results are wanted for. `NA` or `0`: no buffer needed.",
-                    "Set here by the module; users cannot change it. It cannot use data the module prepares.",
+                    "Set here by the module; a user may change it. It cannot use data the module prepares.",
                     "See `?SpaDES.core::studyAreaFromReporting`."),
     ## .seed is optional: `list('init' = 123)` will `set.seed(123)` for the `init` event only.
     defineParameter(".seed", "list", list(), NA, NA,

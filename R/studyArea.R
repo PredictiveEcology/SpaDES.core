@@ -9,8 +9,8 @@
 #' longitude and latitude). That is a hard limit, not where the module's default data come
 #' from.
 #'
-#' `.studyAreaExpectsBuffer` is the module's to declare, not the user's: a value in
-#' `params$.globals` or in a module's `params` is dropped with a warning. Its default may be
+#' The module sets `.studyAreaExpectsBuffer`; a user may change it like any parameter, e.g.
+#' for a species table with longer seed dispersal. Its default may be
 #' a constant or a call that needs no data (e.g. `sqrt(5e5 * 1e4)`, the side of a 500,000 ha
 #' fire in metres); it is evaluated when the module file is read, before any
 #' `.inputObjects`, so it cannot use objects a module prepares there.
@@ -63,23 +63,6 @@ studyAreaFromReporting <- function(studyAreaReporting, modules,
 studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
   w <- .studyAreaWidth(.studyAreaNeedsFromFiles(modules, path))
   structure(w$width, bufferFrom = w$from, unknown = w$unknown)
-}
-
-## `.studyAreaExpectsBuffer` is read-only for users: drop it from `.globals` and from every
-## module's params, with a warning, so the module's own value is used
-.studyAreaBufferReadOnly <- function(params) {
-  if (!is.list(params) || !length(params)) return(params)
-  where <- character()
-  for (nm in names(params)) {
-    if (is.list(params[[nm]]) && ".studyAreaExpectsBuffer" %in% names(params[[nm]])) {
-      params[[nm]][[".studyAreaExpectsBuffer"]] <- NULL
-      where <- c(where, nm)
-    }
-  }
-  if (length(where))
-    warning("`.studyAreaExpectsBuffer` is set by each module, not by the user; ignoring it in params$",
-            paste(where, collapse = ", params$"), call. = FALSE)
-  params
 }
 
 ## A declared buffer: one non-negative number, else NA with a warning

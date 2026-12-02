@@ -128,9 +128,9 @@ module's processes reach beyond the area results are wanted for, e.g. fire sprea
 dispersal. \code{NA} or \code{0} means no buffer is needed; a module without the parameter needs an
 unknown buffer. The module itself does not read it. \code{\link[=simInit]{simInit()}} buffers
 \code{studyAreaReporting} by the largest value among the modules to make \code{studyArea}, when
-nothing else supplies \code{studyArea}; see \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}}. It is read-only for users: \code{\link[=simInit]{simInit()}} drops
-it, with a warning, from \code{params$.globals} and from any module's \code{params}. Its default may
-be a call that needs no data; it is evaluated before any \code{.inputObjects} runs.
+nothing else supplies \code{studyArea}; see \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}}. The module sets it; a user
+may change it like any parameter. Its default may be a call that needs no data; it is
+evaluated before any \code{.inputObjects} runs.
 }
 
 \seealso{

@@ -39,8 +39,8 @@ longitude and latitude). That is a hard limit, not where the module's default da
 from.
 }
 \details{
-\code{.studyAreaExpectsBuffer} is the module's to declare, not the user's: a value in
-\code{params$.globals} or in a module's \code{params} is dropped with a warning. Its default may be
+The module sets \code{.studyAreaExpectsBuffer}; a user may change it like any parameter, e.g.
+for a species table with longer seed dispersal. Its default may be
 a constant or a call that needs no data (e.g. \code{sqrt(5e5 * 1e4)}, the side of a 500,000 ha
 fire in metres); it is evaluated when the module file is read, before any
 \code{.inputObjects}, so it cannot use objects a module prepares there.

@@ -675,9 +675,6 @@ setMethod(
       ## used to prevent .inputObjects from loading if object is passed in by user.
       sim$.userSuppliedObjNames <- c(objNames, inputs$objectName)
 
-      ## .studyAreaExpectsBuffer is the module's to declare: drop a user's value before any use of params
-      params <- .studyAreaBufferReadOnly(params)
-
       ## for now, assign only some core & global params
       sim@params$.globals <- params$.globals
 
