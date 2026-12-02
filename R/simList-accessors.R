@@ -540,6 +540,9 @@ P.simList <- function(sim, param, module) {
           fn <- try(get(fn, envir = sys.frames()[whereInSC - 1][[1]]), silent = TRUE)
           if (!is(fn, "try-error")) {
             modulePath <- getSrcFilename(fn, full.names = TRUE)
+            ## a source file that no longer exists cannot be a module's file: a package installed
+            ## with source references points at its install-time temporary folder
+            modulePath <- modulePath[file.exists(modulePath)]
             if (length(modulePath) > 0) {
               module1 <- lapply(modFilePaths, function(x) grep(pattern = x, checkPath(modulePath)))
               if (length(module1[[1]]) > 0)  break

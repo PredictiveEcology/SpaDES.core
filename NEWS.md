@@ -223,6 +223,8 @@
 
 ## Bug fixes
 
+* `P()` works when a calling function's source file no longer exists. Outside an event, `P()` looks for the calling module through the source files of the functions on the stack, and stopped with "Specified path ... does not exist" on the first one missing: a package installed with source references points at its install-time temporary folder (testthat's and rlang's, in a test). Such files are now skipped.
+
 * `moduleObjects(sim)` reports each module's outputs. Given a `simList`, it built the outputs table from `inputObjects()`, so it listed every input twice and no outputs.
 
 * A module's `loadOrder` metadata is kept when it contradicts a dependency inferred from objects. One such contradiction made `simInit()` drop every module's `loadOrder` and run the modules in an arbitrary order ("Could not automatically determine module order"), e.g. `Biomass_core` before `Biomass_borealDataPrep`. Now only the contradicted object dependencies are dropped, and a message names them.
