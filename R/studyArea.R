@@ -16,15 +16,15 @@
 #' `studyAreaFromReporting()` buffers `studyAreaReporting` by the largest
 #' `.studyAreaExpectsBuffer` of `modules`, then clips the result to the area where every
 #' module's `spatialExtent` holds. A warning says if part of `studyAreaReporting` itself is
-#' outside that area; a message gives the share of the buffer that clipping removed. A
-#' warning names the modules whose buffer is unknown. Only the part of a country outline near
-#' the area is used.
+#' outside that area; a message gives the share of the buffer that clipping removed, and
+#' names the modules whose buffer is unknown. A country outline is simplified to about 100 m
+#' once (Canada: about 15 s) and kept in `destinationPath`; after that the clip takes well
+#' under a second.
 #'
 #' [simInit()] does this itself when `objects` has `studyAreaReporting` and nothing supplies
 #' `studyArea`: not `objects`, `inputs`, `alreadyRun`, nor any module (one that lists
-#' `studyArea` in `createsOutput()`, e.g. `fireSense_ELFs`). It also builds it only when every
-#' module declares `.studyAreaExpectsBuffer`; otherwise a message says why it did not. With
-#' both in `objects`, `studyArea` is used as supplied, and a warning says if it does not
+#' `studyArea` in `createsOutput()`, e.g. `fireSense_ELFs`; a message says so). It does
+#' nothing when no module declares `.studyAreaExpectsBuffer`. With both in `objects`, `studyArea` is used as supplied, and a warning says if it does not
 #' cover `studyAreaReporting` plus the buffer. With `studyArea` only, it cannot tell whether
 #' `studyArea` is already buffered, so it ends with a message saying what buffer the modules
 #' need.
@@ -162,10 +162,7 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
         stop("A module's `spatialExtent` is a country code (", paste(e, collapse = ", "),
              "); install the geodata package to use it", call. = FALSE)
       vs <- lapply(e, function(cc) {
-        g <- geodata::gadm(cc, level = 0, path = destinationPath)
-        if (is.null(g)) stop("Could not download the outline of country '", cc, "' (geodata::gadm())",
-                             call. = FALSE)
-        if (inherits(g, "PackedSpatVector")) g <- terra::unwrap(g)
+        g <- .countryOutline(cc, destinationPath)
         if (!is.null(within)) {
           box <- terra::as.polygons(terra::ext(terra::project(within, terra::crs(g))) + 1, crs = terra::crs(g))
           g <- terra::crop(g, box)
@@ -189,18 +186,38 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
   }, polys)
 }
 
+## A country's outline (GADM level 0), simplified to about 100 m: the full one is millions of
+## vertices (Canada: 3.9 million, 1-2 s to read and crop). Made once, kept in `destinationPath`
+## and in memory for the session.
+.countryOutline <- function(cc, destinationPath) {
+  key <- paste0(cc, "|", destinationPath)
+  if (is.null(.pkgEnv$.countryOutlines)) .pkgEnv$.countryOutlines <- list()
+  if (!is.null(v <- .pkgEnv$.countryOutlines[[key]])) return(terra::unwrap(v))
+  f <- file.path(destinationPath, paste0("gadm_", cc, "_0_simplified100m.rds"))
+  if (file.exists(f)) {
+    v <- readRDS(f)
+  } else {
+    g <- geodata::gadm(cc, level = 0, path = destinationPath)
+    if (is.null(g)) stop("Could not download the outline of country '", cc, "' (geodata::gadm())",
+                         call. = FALSE)
+    if (inherits(g, "PackedSpatVector")) g <- terra::unwrap(g)
+    message("Simplifying the outline of ", cc, " to about 100 m, once; it is kept in ", f)
+    v <- terra::wrap(terra::simplifyGeom(g, tolerance = 0.001, preserveTopology = TRUE))
+    dir.create(destinationPath, recursive = TRUE, showWarnings = FALSE)
+    saveRDS(v, f)
+  }
+  .pkgEnv$.countryOutlines[[key]] <- v
+  terra::unwrap(v)
+}
+
 .studyAreaBuild <- function(studyAreaReporting, needs, destinationPath) {
   sar <- if (inherits(studyAreaReporting, "SpatVector")) studyAreaReporting else terra::vect(studyAreaReporting)
   w <- .studyAreaWidth(needs)
   sa <- if (w$width > 0) terra::aggregate(terra::buffer(sar, w$width)) else sar
   if (w$width > 0)
     message("studyArea: studyAreaReporting plus a ", format(w$width, big.mark = ",", scientific = FALSE),
-            " m buffer (largest .studyAreaExpectsBuffer, from ", w$from, ")")
-
-  if (length(w$unknown))
-    warning(.studyAreaUnknownText(w$unknown), "; studyArea has only the ",
-            format(w$width, big.mark = ",", scientific = FALSE), " m buffer the other modules declare",
-            call. = FALSE)
+            " m buffer (largest .studyAreaExpectsBuffer, from ", w$from, ")",
+            if (length(w$unknown)) paste0("; ", .studyAreaUnknownText(w$unknown)))
   valid <- .studyAreaValidArea(needs[["spatialExtent"]], terra::crs(sar), destinationPath, within = sa)
   if (!is.null(valid) && !length(valid)) {
     warning("No part of studyAreaReporting or its buffer is where every module's data are valid ",
@@ -248,8 +265,6 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
     if (!length(makers) && !any(needs[["declared"]])) return(objects)
     why <- if (length(makers))
       paste0("module(s) ", paste(makers, collapse = ", "), " create studyArea")
-    else if (length(w$unknown))
-      .studyAreaUnknownText(w$unknown)
     else if (is.null(sar))
       "studyAreaReporting is not loaded until after .inputObjects (it comes through `inputs` or `alreadyRun`)"
     if (!is.null(why)) {

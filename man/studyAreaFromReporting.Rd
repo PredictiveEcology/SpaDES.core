@@ -46,15 +46,15 @@ fire in metres); it is evaluated when the module file is read, before any
 \code{studyAreaFromReporting()} buffers \code{studyAreaReporting} by the largest
 \code{.studyAreaExpectsBuffer} of \code{modules}, then clips the result to the area where every
 module's \code{spatialExtent} holds. A warning says if part of \code{studyAreaReporting} itself is
-outside that area; a message gives the share of the buffer that clipping removed. A
-warning names the modules whose buffer is unknown. Only the part of a country outline near
-the area is used.
+outside that area; a message gives the share of the buffer that clipping removed, and
+names the modules whose buffer is unknown. A country outline is simplified to about 100 m
+once (Canada: about 15 s) and kept in \code{destinationPath}; after that the clip takes well
+under a second.
 
 \code{\link[=simInit]{simInit()}} does this itself when \code{objects} has \code{studyAreaReporting} and nothing supplies
 \code{studyArea}: not \code{objects}, \code{inputs}, \code{alreadyRun}, nor any module (one that lists
-\code{studyArea} in \code{createsOutput()}, e.g. \code{fireSense_ELFs}). It also builds it only when every
-module declares \code{.studyAreaExpectsBuffer}; otherwise a message says why it did not. With
-both in \code{objects}, \code{studyArea} is used as supplied, and a warning says if it does not
+\code{studyArea} in \code{createsOutput()}, e.g. \code{fireSense_ELFs}; a message says so). It does
+nothing when no module declares \code{.studyAreaExpectsBuffer}. With both in \code{objects}, \code{studyArea} is used as supplied, and a warning says if it does not
 cover \code{studyAreaReporting} plus the buffer. With \code{studyArea} only, it cannot tell whether
 \code{studyArea} is already buffered, so it ends with a message saying what buffer the modules
 need.

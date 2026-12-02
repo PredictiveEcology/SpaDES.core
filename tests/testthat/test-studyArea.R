@@ -64,8 +64,8 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_identical(attr(sa, "buffer"), 5000)
 
   ## children of the parent; one declares nothing: unknown, not 0
-  expect_warning(sa <- suppressMessages(studyAreaFromReporting(sar, "grp", path = modPath)),
-                 "dataMod do not declare.*unknown.*5,000 m")
+  expect_message(sa <- studyAreaFromReporting(sar, "grp", path = modPath),
+                 "5,000 m buffer.*vegMod.*dataMod do not declare.*unknown")
   expect_identical(attr(sa, "buffer"), 5000)
   b <- studyAreaBuffer("grp", path = modPath)
   expect_identical(attr(b, "unknown"), "dataMod")
@@ -218,7 +218,7 @@ test_that("simInit with studyArea only says what buffer it needs; with both, che
                                            studyAreaReporting = sar)))
 })
 
-test_that("simInit does not build studyArea when a module creates it or a buffer is unknown", {
+test_that("simInit: a module that creates studyArea, or declares no buffer", {
   testInit("terra")
   modPath <- file.path(tmpdir, "modules")
   writeSAModule(modPath, "makerMod", 1000, createsStudyArea = TRUE)   # e.g. fireSense_ELFs
@@ -231,10 +231,11 @@ test_that("simInit does not build studyArea when a module creates it or a buffer
                  "not built from studyAreaReporting: module\\(s\\) makerMod create studyArea")
   expect_null(attr(sim$studyArea, "buffer"))       # the module's, not one built by simInit
 
+  ## a module that declares nothing: built with the largest declared buffer, and named
   expect_message(sim <- simInit(modules = c("fireMod", "oldMod"), paths = list(modulePath = modPath),
                                 objects = list(studyAreaReporting = sar)),
-                 "not built.*oldMod do not declare")
-  expect_null(sim$studyArea)
+                 "20,000 m buffer.*fireMod.*oldMod do not declare")
+  expect_identical(attr(sim$studyArea, "buffer"), 20000)
 
   ## no module declares a buffer (an existing project): nothing built, nothing said
   msgs <- capture_messages(sim <- simInit(modules = "oldMod", paths = list(modulePath = modPath),
