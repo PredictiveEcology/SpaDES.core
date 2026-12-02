@@ -257,6 +257,8 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
   dPath <- getOption("reproducible.destinationPath", inputPath(sim))
   sar <- objects[["studyAreaReporting"]]
   if (hasSAR && !hasSA) {
+    ## the user turned automatic creation off: studyArea is left to them or the modules
+    if (!isTRUE(getOption("spades.studyAreaFromReporting", TRUE))) return(objects)
     makers <- Filter(function(d) "studyArea" %in% d@outputObjects[["objectName"]], sim@depends@dependencies)
     makers <- vapply(makers, function(d) d@name, character(1))
     ## no module declares a buffer: an existing project, which this leaves as it was, silently

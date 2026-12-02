@@ -192,6 +192,15 @@ test_that("simInit builds studyArea from studyAreaReporting before .inputObjects
   expect_identical(attr(sim$studyArea, "buffer"), 20000)
   expect_equal(sim$seen_vegMod, sum(terra::expanse(sim$studyArea)))
 
+  ## automatic creation turned off: no studyArea, and no message about it
+  withr::with_options(list(spades.studyAreaFromReporting = FALSE), {
+    expect_no_message(sim <- simInit(modules = c("fireMod", "vegMod"), paths = list(modulePath = modPath),
+                                     objects = list(studyAreaReporting = sar)),
+                      message = "studyArea")
+  })
+  expect_null(sim$studyArea)
+  expect_true(is.na(sim$seen_fireMod))
+
   ## a user may change it: in a module's params, or for all modules in .globals
   sim <- suppressMessages(simInit(modules = c("fireMod", "vegMod"), paths = list(modulePath = modPath),
                                   params = list(fireMod = list(.studyAreaExpectsBuffer = 1000)),

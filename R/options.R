@@ -87,6 +87,12 @@
 #'     \tab  This is used in `simInit`; if set to `TRUE` then the `.inputObjects`
 #'           function will be run; if `FALSE`, then it will be skipped.\cr
 #'
+#'   `spades.studyAreaFromReporting` \tab `TRUE`
+#'     \tab If `FALSE`, `simInit()` (and `SpaDES.project::setupProject()`) never build
+#'           `studyArea` from `studyAreaReporting`; `studyArea` is left to the user or the
+#'           modules. The check that a supplied `studyArea` covers `studyAreaReporting` plus
+#'           the buffer still runs. [studyAreaFromReporting()] called directly still works.\cr
+#'
 #'   `spades.DTthreads` \tab `1L`
 #'     \tab  The default number of \pkg{data.table} threads to use.
 #'     See also `?data.table::setDTthreads`.\cr
@@ -367,6 +373,7 @@ spadesOptions <- function() {
     spades.debug = 1, ## TODO: is this the best default? see discussion in #5
     spades.dotInputObjects = TRUE,
     spades.DTthreads = 1L,
+    spades.studyAreaFromReporting = TRUE,
     spades.eventFlowFont = "Noto Sans",
     spades.futureEvents = FALSE,
     spades.futurePlan = "callr",
