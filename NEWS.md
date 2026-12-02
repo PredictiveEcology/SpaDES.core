@@ -225,6 +225,8 @@
 
 * `P()` works when a calling function's source file no longer exists. Outside an event, `P()` looks for the calling module through the source files of the functions on the stack, and stopped with "Specified path ... does not exist" on the first one missing: a package installed with source references points at its install-time temporary folder (testthat's and rlang's, in a test). Such files are now skipped.
 
+* A future started inside a module's event no longer carries the whole `simList` to its worker. `spades()` keeps the running `simList` in `savedSimEnv()`, an environment that was built into the package's lazy-load database. With SpaDES.core installed with source references, every call of its code on the stack reaches those environments when serialized, and future (1.82.0) sends `sys.calls()` with every future: a module running futures on a cluster sent the whole `simList` once per SpaDES.core frame, about 3 GB per future in one LandWeb summary. The environment is now made when the package loads.
+
 * `moduleObjects(sim)` reports each module's outputs. Given a `simList`, it built the outputs table from `inputObjects()`, so it listed every input twice and no outputs.
 
 * A module's `loadOrder` metadata is kept when it contradicts a dependency inferred from objects. One such contradiction made `simInit()` drop every module's `loadOrder` and run the modules in an arbitrary order ("Could not automatically determine module order"), e.g. `Biomass_core` before `Biomass_borealDataPrep`. Now only the contradicted object dependencies are dropped, and a message names them.
