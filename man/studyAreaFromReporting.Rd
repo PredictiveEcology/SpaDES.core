@@ -74,7 +74,7 @@ need.
 \itemize{
 \item \code{studyAreaBuffer()}: The largest \code{.studyAreaExpectsBuffer} of \code{modules}
 (metres; \code{0} if none), with attributes \code{bufferFrom}, the module it comes from, and
-\code{unknown}, the modules that do not declare one.
+\code{unknown}, the modules that do not declare a valid one.
 
 }}
 \examples{

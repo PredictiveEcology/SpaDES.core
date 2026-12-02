@@ -62,29 +62,28 @@ studyAreaFromReporting <- function(studyAreaReporting, modules,
 
 #' @describeIn studyAreaFromReporting The largest `.studyAreaExpectsBuffer` of `modules`
 #'   (metres; `0` if none), with attributes `bufferFrom`, the module it comes from, and
-#'   `unknown`, the modules that do not declare one.
+#'   `unknown`, the modules that do not declare a valid one.
 #' @export
 studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), params = list()) {
   w <- .studyAreaWidth(.studyAreaNeedsFromFiles(modules, path, params))
   structure(w$width, bufferFrom = w$from, unknown = w$unknown)
 }
 
-## A declared buffer: one non-negative number, else NA with a warning
+## A declared buffer: one non-negative number, else NA (unknown); a warning unless it is empty or NA
 .studyAreaBufferValue <- function(b, module) {
   if (!length(b) || (length(b) == 1 && is.na(b))) return(NA_real_)
   if (!is.numeric(b) || length(b) != 1 || b < 0) {
-    warning("Module ", module, ": `.studyAreaExpectsBuffer` must be one number of metres >= 0; ignoring it",
+    warning("Module ", module, ": `.studyAreaExpectsBuffer` must be one number of metres >= 0; its buffer is unknown",
             call. = FALSE)
     return(NA_real_)
   }
   as.numeric(b)
 }
 
-## One row per module: whether it declares `.studyAreaExpectsBuffer`, its buffer (metres; a declared
-## `NA` is 0, an undeclared one is `NA`: unknown, not 0), and its `spatialExtent` (list column)
+## One row per module: whether it declares `.studyAreaExpectsBuffer`, its buffer (metres; `NA` when
+## undeclared or not a valid number: unknown, not 0), and its `spatialExtent` (list column)
 .studyAreaNeedsTable <- function(module, declared, buffer, spatialExtent) {
   buffer <- as.numeric(buffer)
-  buffer[declared & is.na(buffer)] <- 0
   buffer[!declared] <- NA_real_
   data.frame(module = module, declared = declared, buffer = buffer,
              spatialExtent = I(spatialExtent), stringsAsFactors = FALSE)
@@ -127,17 +126,18 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
   .studyAreaNeedsTable(mods, decl, bufs, lapply(deps, function(d) d@spatialExtent))
 }
 
-## The largest declared buffer, the module it comes from, and the modules that declare none
-## (`unknown`: their buffer is not known, so the true width may be larger)
+## The largest known buffer, the module it comes from, and the modules whose buffer is unknown
+## (undeclared, or not a valid number), so the true width may be larger
 .studyAreaWidth <- function(needs) {
-  unknown <- needs[["module"]][!needs[["declared"]]]
-  buf <- needs[["buffer"]][needs[["declared"]]]
+  known <- !is.na(needs[["buffer"]])
+  unknown <- needs[["module"]][!known]
+  buf <- needs[["buffer"]][known]
   if (!length(buf) || max(buf) <= 0) return(list(width = 0, from = NULL, unknown = unknown))
-  list(width = max(buf), from = needs[["module"]][needs[["declared"]]][which.max(buf)], unknown = unknown)
+  list(width = max(buf), from = needs[["module"]][known][which.max(buf)], unknown = unknown)
 }
 
 .studyAreaUnknownText <- function(unknown)
-  paste0("module(s) ", paste(unknown, collapse = ", "), " do not declare .studyAreaExpectsBuffer, ",
+  paste0("module(s) ", paste(unknown, collapse = ", "), " do not declare a valid .studyAreaExpectsBuffer, ",
          "so the buffer they need is unknown")
 
 ## An unset `spatialExtent`: the default `terra::ext(rep(0, 4))`, NULL, NA, or an empty list

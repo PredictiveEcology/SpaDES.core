@@ -45,6 +45,8 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   writeSAModule(modPath, "naMod", "NA")                   # declares NA
   writeSAModule(modPath, "callMod", "sqrt(5e5 * 1e4)")    # a call: the side of a 500,000 ha fire, ~70.7 km
   writeSAModule(modPath, "badMod", "c(1, 2)")             # not one number
+  writeSAModule(modPath, "infMod", "max(numeric(0))")     # a data-driven default that gives -Inf
+  writeSAModule(modPath, "emptyMod", "numeric(0)")        # ... or nothing
   writeSAModule(modPath, "grp", childModules = 'c("vegMod", "dataMod")')
   sar <- saSquare()
 
@@ -62,6 +64,12 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_warning(sa <- suppressMessages(studyAreaFromReporting(sar, c("vegMod", "badMod"), path = modPath)),
                  "badMod.*one number")
   expect_identical(attr(sa, "buffer"), 5000)
+
+  ## an invalid or empty declared value, or NA, is unknown, not 0
+  b <- suppressWarnings(studyAreaBuffer(c("vegMod", "infMod", "emptyMod", "naMod"), path = modPath))
+  expect_identical(as.numeric(b), 5000)
+  expect_identical(attr(b, "unknown"), c("infMod", "emptyMod", "naMod"))
+  expect_warning(studyAreaBuffer("infMod", path = modPath), "infMod.*buffer is unknown")
 
   ## children of the parent; one declares nothing: unknown, not 0
   expect_message(sa <- studyAreaFromReporting(sar, "grp", path = modPath),
