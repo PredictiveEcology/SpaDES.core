@@ -1,8 +1,11 @@
 utils::globalVariables(c(".", ".I", "tagKey", "whi"))
 
 #' @keywords internal
-.savedSimEnv <- new.env()
-.savedSimEnv$.sim <- list() ## placeholder for future simList
+## Made by .onLoad(), not here: an environment made here is built into the lazy-load database, and
+## serializing a source reference of the package's code reaches those environments. future sends
+## sys.calls() with every future, so (with source references kept) a simList saved in one of them
+## went to the worker with every future started inside an event.
+.savedSimEnv <- NULL
 
 #' Retrieve environment for saving interrupted simulations
 #'
