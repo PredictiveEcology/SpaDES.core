@@ -32,7 +32,8 @@ results for.}
 A module that spreads something across the landscape (fire, seeds, animals) needs the
 area it simulates to reach past the area the user wants results for, or it gets edge
 effects. Each module says how far with its \code{.studyAreaExpectsBuffer} parameter (metres;
-\code{0} or \code{NA}: no buffer needed), and where its data are valid with its \code{spatialExtent}
+\code{0} or \code{NA}: no buffer needed). A module that does not declare the parameter needs an
+unknown buffer, not none. Each module also says where its data are valid with its \code{spatialExtent}
 metadata (a country code such as \code{"CAN"}, or a \code{SpatExtent} in longitude and latitude).
 }
 \details{
@@ -45,17 +46,24 @@ fire in metres); it is evaluated when the module file is read, before any
 \code{studyAreaFromReporting()} buffers \code{studyAreaReporting} by the largest
 \code{.studyAreaExpectsBuffer} of \code{modules}, then clips the result to the area where every
 module's \code{spatialExtent} holds. A warning says if part of \code{studyAreaReporting} itself is
-outside that area; a message gives the share of the buffer that clipping removed.
+outside that area; a message gives the share of the buffer that clipping removed. A
+warning names the modules whose buffer is unknown. Only the part of a country outline near
+the area is used.
 
-\code{\link[=simInit]{simInit()}} does this itself when \code{objects} has \code{studyAreaReporting} and no \code{studyArea}.
-With both, it checks that \code{studyArea} covers \code{studyAreaReporting} plus the buffer. With
-\code{studyArea} only, it cannot tell whether \code{studyArea} is already buffered, so it ends with
-a message saying what buffer the modules need.
+\code{\link[=simInit]{simInit()}} does this itself when \code{objects} has \code{studyAreaReporting} and nothing supplies
+\code{studyArea}: not \code{objects}, \code{inputs}, \code{alreadyRun}, nor any module (one that lists
+\code{studyArea} in \code{createsOutput()}, e.g. \code{fireSense_ELFs}). It also builds it only when every
+module declares \code{.studyAreaExpectsBuffer}; otherwise a message says why it did not. With
+both in \code{objects}, \code{studyArea} is used as supplied, and a warning says if it does not
+cover \code{studyAreaReporting} plus the buffer. With \code{studyArea} only, it cannot tell whether
+\code{studyArea} is already buffered, so it ends with a message saying what buffer the modules
+need.
 }
 \section{Functions}{
 \itemize{
 \item \code{studyAreaBuffer()}: The largest \code{.studyAreaExpectsBuffer} of \code{modules}
-(metres; \code{0} if none), with attribute \code{bufferFrom}, the module it comes from.
+(metres; \code{0} if none), with attributes \code{bufferFrom}, the module it comes from, and
+\code{unknown}, the modules that do not declare one.
 
 }}
 \examples{

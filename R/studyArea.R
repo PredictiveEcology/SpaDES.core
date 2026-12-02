@@ -3,7 +3,8 @@
 #' A module that spreads something across the landscape (fire, seeds, animals) needs the
 #' area it simulates to reach past the area the user wants results for, or it gets edge
 #' effects. Each module says how far with its `.studyAreaExpectsBuffer` parameter (metres;
-#' `0` or `NA`: no buffer needed), and where its data are valid with its `spatialExtent`
+#' `0` or `NA`: no buffer needed). A module that does not declare the parameter needs an
+#' unknown buffer, not none. Each module also says where its data are valid with its `spatialExtent`
 #' metadata (a country code such as `"CAN"`, or a `SpatExtent` in longitude and latitude).
 #'
 #' `.studyAreaExpectsBuffer` is the module's to declare, not the user's: a value in
@@ -15,12 +16,18 @@
 #' `studyAreaFromReporting()` buffers `studyAreaReporting` by the largest
 #' `.studyAreaExpectsBuffer` of `modules`, then clips the result to the area where every
 #' module's `spatialExtent` holds. A warning says if part of `studyAreaReporting` itself is
-#' outside that area; a message gives the share of the buffer that clipping removed.
+#' outside that area; a message gives the share of the buffer that clipping removed. A
+#' warning names the modules whose buffer is unknown. Only the part of a country outline near
+#' the area is used.
 #'
-#' [simInit()] does this itself when `objects` has `studyAreaReporting` and no `studyArea`.
-#' With both, it checks that `studyArea` covers `studyAreaReporting` plus the buffer. With
-#' `studyArea` only, it cannot tell whether `studyArea` is already buffered, so it ends with
-#' a message saying what buffer the modules need.
+#' [simInit()] does this itself when `objects` has `studyAreaReporting` and nothing supplies
+#' `studyArea`: not `objects`, `inputs`, `alreadyRun`, nor any module (one that lists
+#' `studyArea` in `createsOutput()`, e.g. `fireSense_ELFs`). It also builds it only when every
+#' module declares `.studyAreaExpectsBuffer`; otherwise a message says why it did not. With
+#' both in `objects`, `studyArea` is used as supplied, and a warning says if it does not
+#' cover `studyAreaReporting` plus the buffer. With `studyArea` only, it cannot tell whether
+#' `studyArea` is already buffered, so it ends with a message saying what buffer the modules
+#' need.
 #'
 #' @param studyAreaReporting A `SpatVector` or `sf` polygon: the area the user wants
 #'   results for.
@@ -48,11 +55,12 @@ studyAreaFromReporting <- function(studyAreaReporting, modules,
 }
 
 #' @describeIn studyAreaFromReporting The largest `.studyAreaExpectsBuffer` of `modules`
-#'   (metres; `0` if none), with attribute `bufferFrom`, the module it comes from.
+#'   (metres; `0` if none), with attributes `bufferFrom`, the module it comes from, and
+#'   `unknown`, the modules that do not declare one.
 #' @export
 studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
   w <- .studyAreaWidth(.studyAreaNeedsFromFiles(modules, path))
-  structure(w$width, bufferFrom = w$from)
+  structure(w$width, bufferFrom = w$from, unknown = w$unknown)
 }
 
 ## `.studyAreaExpectsBuffer` is read-only for users: drop it from `.globals` and from every
@@ -83,9 +91,13 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
   as.numeric(b)
 }
 
-## One row per module: its buffer (metres, NA if not declared) and its `spatialExtent` (list column)
-.studyAreaNeedsTable <- function(module, buffer, spatialExtent) {
-  data.frame(module = module, buffer = as.numeric(buffer),
+## One row per module: whether it declares `.studyAreaExpectsBuffer`, its buffer (metres; a declared
+## `NA` is 0, an undeclared one is `NA`: unknown, not 0), and its `spatialExtent` (list column)
+.studyAreaNeedsTable <- function(module, declared, buffer, spatialExtent) {
+  buffer <- as.numeric(buffer)
+  buffer[declared & is.na(buffer)] <- 0
+  buffer[!declared] <- NA_real_
+  data.frame(module = module, declared = declared, buffer = buffer,
              spatialExtent = I(spatialExtent), stringsAsFactors = FALSE)
 }
 
@@ -98,9 +110,11 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
     if (is.null(p)) stop("Module ", m, " is not in ", paste(path, collapse = ", "), call. = FALSE)
     md <- moduleMetadata(module = m, path = p)
     pars <- md[["parameters"]]
-    buf <- if (".studyAreaExpectsBuffer" %in% pars[["paramName"]])
-      pars[["default"]][[match(".studyAreaExpectsBuffer", pars[["paramName"]])]]
-    rows[[m]] <- .studyAreaNeedsTable(m, .studyAreaBufferValue(buf, m), list(md[["spatialExtent"]]))
+    decl <- ".studyAreaExpectsBuffer" %in% pars[["paramName"]]
+    buf <- if (decl) pars[["default"]][[match(".studyAreaExpectsBuffer", pars[["paramName"]])]]
+    ## a parent module runs nothing itself: only its children count
+    if (!length(unlist(md[["childModules"]])))
+      rows[[m]] <- .studyAreaNeedsTable(m, decl, .studyAreaBufferValue(buf, m), list(md[["spatialExtent"]]))
     todo <- c(todo, setdiff(unlist(md[["childModules"]]), names(rows)))
   }
   do.call(rbind, unname(rows))
@@ -109,18 +123,24 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
 .studyAreaNeedsFromSim <- function(sim) {
   deps <- sim@depends@dependencies
   mods <- vapply(deps, function(d) d@name, character(1))
+  decl <- vapply(mods, function(m) ".studyAreaExpectsBuffer" %in% names(sim@params[[m]]), logical(1))
   bufs <- vapply(mods, function(m) .studyAreaBufferValue(sim@params[[m]][[".studyAreaExpectsBuffer"]], m),
                  numeric(1))
-  .studyAreaNeedsTable(mods, bufs, lapply(deps, function(d) d@spatialExtent))
+  .studyAreaNeedsTable(mods, decl, bufs, lapply(deps, function(d) d@spatialExtent))
 }
 
-## The largest buffer and the module it comes from
+## The largest declared buffer, the module it comes from, and the modules that declare none
+## (`unknown`: their buffer is not known, so the true width may be larger)
 .studyAreaWidth <- function(needs) {
-  buf <- needs[["buffer"]]
-  buf[is.na(buf)] <- 0
-  if (!length(buf) || max(buf) <= 0) return(list(width = 0, from = NULL))
-  list(width = max(buf), from = needs[["module"]][which.max(buf)])
+  unknown <- needs[["module"]][!needs[["declared"]]]
+  buf <- needs[["buffer"]][needs[["declared"]]]
+  if (!length(buf) || max(buf) <= 0) return(list(width = 0, from = NULL, unknown = unknown))
+  list(width = max(buf), from = needs[["module"]][needs[["declared"]]][which.max(buf)], unknown = unknown)
 }
+
+.studyAreaUnknownText <- function(unknown)
+  paste0("module(s) ", paste(unknown, collapse = ", "), " do not declare .studyAreaExpectsBuffer, ",
+         "so the buffer they need is unknown")
 
 ## An unset `spatialExtent`: the default `terra::ext(rep(0, 4))`, NULL, NA, or an empty list
 ## (what moduleMetadata() gives for a module that leaves `spatialExtent` out)
@@ -131,7 +151,9 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
 }
 
 ## The area where every module's data are valid, as one SpatVector in `crs`; NULL if no module says
-.studyAreaValidArea <- function(spatialExtents, crs, destinationPath) {
+## `within`: a SpatVector (in `crs`) of the area that matters; a country outline is cropped to its
+## extent first, so only that piece is projected and dissolved (the whole of Canada is 3.9 million vertices)
+.studyAreaValidArea <- function(spatialExtents, crs, destinationPath, within = NULL) {
   set <- Filter(Negate(.spatialExtentIsUnset), spatialExtents)
   if (!length(set)) return(NULL)
   polys <- lapply(set, function(e) {
@@ -143,20 +165,27 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
         g <- geodata::gadm(cc, level = 0, path = destinationPath)
         if (is.null(g)) stop("Could not download the outline of country '", cc, "' (geodata::gadm())",
                              call. = FALSE)
-        if (inherits(g, "PackedSpatVector")) terra::unwrap(g) else g
+        if (inherits(g, "PackedSpatVector")) g <- terra::unwrap(g)
+        if (!is.null(within)) {
+          box <- terra::as.polygons(terra::ext(terra::project(within, terra::crs(g))) + 1, crs = terra::crs(g))
+          g <- terra::crop(g, box)
+        }
+        g
       })
+      vs <- Filter(length, vs)
+      if (!length(vs)) return(terra::vect(terra::ext(0, 1, 0, 1), crs = crs)[0])   # empty: the country is not near
       terra::aggregate(do.call(rbind, vs))
     } else {
       terra::vect(terra::ext(as.vector(e)), crs = "EPSG:4326")
     }
     terra::project(v, crs)
   })
-  ## not by area: terra gives 0 for a polygon spanning all 360 degrees of longitude
+  ## empty when no area near `within` is valid for every module; not by area: terra gives 0 for a
+  ## polygon spanning all 360 degrees of longitude
   Reduce(function(a, b) {
-    ab <- suppressWarnings(terra::intersect(a, b)) ## "no intersection" is the error below
-    if (!length(ab))
-      stop("The modules' `spatialExtent`s do not overlap: no area is valid for all of them", call. = FALSE)
-    terra::aggregate(ab)
+    if (!length(a) || !length(b)) return(a[0])
+    ab <- suppressWarnings(terra::intersect(a, b)) ## "no intersection": empty
+    if (length(ab)) terra::aggregate(ab) else ab
   }, polys)
 }
 
@@ -168,8 +197,15 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
     message("studyArea: studyAreaReporting plus a ", format(w$width, big.mark = ",", scientific = FALSE),
             " m buffer (largest .studyAreaExpectsBuffer, from ", w$from, ")")
 
-  valid <- .studyAreaValidArea(needs[["spatialExtent"]], terra::crs(sar), destinationPath)
-  if (!is.null(valid)) {
+  if (length(w$unknown))
+    warning(.studyAreaUnknownText(w$unknown), "; studyArea has only the ",
+            format(w$width, big.mark = ",", scientific = FALSE), " m buffer the other modules declare",
+            call. = FALSE)
+  valid <- .studyAreaValidArea(needs[["spatialExtent"]], terra::crs(sar), destinationPath, within = sa)
+  if (!is.null(valid) && !length(valid)) {
+    warning("No part of studyAreaReporting or its buffer is where every module's data are valid ",
+            "(their spatialExtent); studyArea is not clipped to it", call. = FALSE)
+  } else if (!is.null(valid)) {
     areaSAR <- sum(terra::expanse(sar))
     outsideSAR <- terra::erase(terra::aggregate(sar), valid)
     lostSAR <- if (length(outsideSAR)) sum(terra::expanse(outsideSAR)) / areaSAR else 0
@@ -195,41 +231,54 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
 ## simInit(): build or check `studyArea` from `studyAreaReporting`. Returns `objects`, with
 ## `studyArea` added when it was built, and an attribute "studyAreaMessage" to show at the end.
 .studyAreaInSimInit <- function(sim, objects) {
-  hasSAR <- !is.null(objects[["studyAreaReporting"]])
-  hasSA <- !is.null(objects[["studyArea"]])
+  ## supplied by any route: `objects`, `inputs`, or `alreadyRun` (simInit() lists them all here)
+  supplied <- sim$.userSuppliedObjNames
+  hasSA <- "studyArea" %in% supplied
+  hasSAR <- "studyAreaReporting" %in% supplied
   if (!hasSAR && !hasSA) return(objects)
 
   needs <- .studyAreaNeedsFromSim(sim)
+  w <- .studyAreaWidth(needs)
   dPath <- getOption("reproducible.destinationPath", inputPath(sim))
+  sar <- objects[["studyAreaReporting"]]
   if (hasSAR && !hasSA) {
     makers <- Filter(function(d) "studyArea" %in% d@outputObjects[["objectName"]], sim@depends@dependencies)
-    if (length(makers))
-      warning("studyArea is built from studyAreaReporting, but module(s) ",
-              paste(vapply(makers, function(d) d@name, character(1)), collapse = ", "),
-              " also create studyArea and may replace it", call. = FALSE)
-    objects[["studyArea"]] <- .studyAreaBuild(objects[["studyAreaReporting"]], needs, dPath)
+    makers <- vapply(makers, function(d) d@name, character(1))
+    ## no module declares a buffer: an existing project, which this leaves as it was, silently
+    if (!length(makers) && !any(needs[["declared"]])) return(objects)
+    why <- if (length(makers))
+      paste0("module(s) ", paste(makers, collapse = ", "), " create studyArea")
+    else if (length(w$unknown))
+      .studyAreaUnknownText(w$unknown)
+    else if (is.null(sar))
+      "studyAreaReporting is not loaded until after .inputObjects (it comes through `inputs` or `alreadyRun`)"
+    if (!is.null(why)) {
+      attr(objects, "studyAreaMessage") <- paste0("studyArea is not built from studyAreaReporting: ", why, ".")
+      return(objects)
+    }
+    objects[["studyArea"]] <- .studyAreaBuild(sar, needs, dPath)
   } else if (hasSAR && hasSA) {
+    ## a check only, and only when both are here; studyArea is used as supplied
+    if (is.null(sar) || is.null(objects[["studyArea"]]) || w$width <= 0) return(objects)
     asVect <- function(x) if (inherits(x, "SpatVector")) x else terra::vect(x)
-    needed <- asVect(suppressMessages(suppressWarnings(
-      .studyAreaBuild(objects[["studyAreaReporting"]], needs, dPath))))
+    needed <- asVect(suppressMessages(suppressWarnings(.studyAreaBuild(sar, needs, dPath))))
     sa <- asVect(objects[["studyArea"]])
     needed <- terra::project(needed, terra::crs(sa))
     outside <- terra::erase(needed, terra::aggregate(sa))
     share <- if (length(outside)) sum(terra::expanse(outside)) / sum(terra::expanse(needed)) else 0
-    if (share > 1e-3) {
-      w <- .studyAreaWidth(needs)
+    if (share > 1e-3)
       warning(sprintf("studyArea does not cover %.1f%% of studyAreaReporting plus the %s m buffer the modules need%s",
                       100 * share, format(w$width, big.mark = ",", scientific = FALSE),
                       if (is.null(w$from)) "" else paste0(" (from ", w$from, ")")), call. = FALSE)
-    }
   } else {
-    w <- .studyAreaWidth(needs)
     if (w$width > 0)
       attr(objects, "studyAreaMessage") <- paste0(
         "You supplied studyArea. The modules in this simulation need it to include a buffer of ",
+        if (length(w$unknown)) "at least " else "",
         format(w$width, big.mark = ",", scientific = FALSE), " m beyond the area you want results for ",
-        "(largest .studyAreaExpectsBuffer: ", w$from, "). If it does not, supply studyAreaReporting ",
-        "instead, and simInit() adds the buffer, or add the buffer to studyArea yourself.")
+        "(largest .studyAreaExpectsBuffer: ", w$from, ")",
+        if (length(w$unknown)) paste0("; ", .studyAreaUnknownText(w$unknown)), ". ",
+        "If it does not, supply studyAreaReporting instead, or add the buffer to studyArea yourself.")
   }
   objects
 }

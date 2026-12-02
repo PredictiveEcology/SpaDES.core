@@ -3,8 +3,9 @@
 writeSAModule <- function(modPath, name, buffer = NULL, spatialExtent = "terra::ext(rep(0, 4))",
                           childModules = "character(0)", createsStudyArea = FALSE) {
   dir.create(file.path(modPath, name), recursive = TRUE, showWarnings = FALSE)
-  par <- if (is.null(buffer)) "" else
-    sprintf('defineParameter(".studyAreaExpectsBuffer", "numeric", %s, 0, NA, "")', buffer)
+  ## simInit() rejects an empty `parameters`, so every module has "dummy"
+  par <- paste(c('defineParameter("dummy", "numeric", 1, NA, NA, "")', if (!is.null(buffer))
+    sprintf('defineParameter(".studyAreaExpectsBuffer", "numeric", %s, 0, NA, "")', buffer)), collapse = ", ")
   cat(file = file.path(modPath, name, paste0(name, ".R")), sprintf('
 defineModule(sim, list(
   name = "%1$s", description = "", keywords = "", authors = person("A", "B"),
@@ -14,16 +15,20 @@ defineModule(sim, list(
   parameters = bindrows(%2$s),
   ## "notSupplied": .inputObjects is skipped when the user supplies every input
   inputObjects = bindrows(expectsInput("studyArea", "SpatVector", ""), expectsInput("notSupplied", "numeric", "")),
-  outputObjects = bindrows(createsOutput("%5$s", "numeric", ""))
+  outputObjects = bindrows(createsOutput("%5$s", "%6$s", ""))
 ))
 doEvent.%1$s <- function(sim, eventTime, eventType) invisible(sim)
 .inputObjects <- function(sim) {
-  ## what this module sees of studyArea while preparing its defaults
-  sim$%5$s <- if (is.null(sim$studyArea)) NA else sum(terra::expanse(sim$studyArea))
+  %7$s
   sim
 }
 ', name, par, spatialExtent, childModules,
-     if (createsStudyArea) "studyArea" else paste0("seen_", name)))
+     if (createsStudyArea) "studyArea" else paste0("seen_", name),
+     if (createsStudyArea) "SpatVector" else "numeric",
+     if (createsStudyArea) ## its own studyArea, a 150 km square, as e.g. fireSense_ELFs makes one
+       'if (is.null(sim$studyArea)) sim$studyArea <- terra::vect(terra::ext(1150000, 1300000, 550000, 700000), crs = "EPSG:3005")'
+     else ## what this module sees of studyArea while preparing its defaults
+       sprintf('sim$seen_%s <- if (is.null(sim$studyArea)) NA else sum(terra::expanse(sim$studyArea))', name)))
 }
 
 ## a 50 km square in BC Albers (metres), well inside Canada
@@ -43,7 +48,7 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   writeSAModule(modPath, "grp", childModules = 'c("vegMod", "dataMod")')
   sar <- saSquare()
 
-  sa <- studyAreaFromReporting(sar, c("fireMod", "vegMod", "dataMod", "naMod"), path = modPath)
+  sa <- studyAreaFromReporting(sar, c("fireMod", "vegMod", "naMod"), path = modPath)
   expect_identical(attr(sa, "buffer"), 20000)
   expect_identical(attr(sa, "bufferFrom"), "fireMod")
   expect_true(inherits(sa, "SpatVector"))
@@ -58,8 +63,12 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
                  "badMod.*one number")
   expect_identical(attr(sa, "buffer"), 5000)
 
-  sa <- studyAreaFromReporting(sar, "grp", path = modPath)   # children of the parent
+  ## children of the parent; one declares nothing: unknown, not 0
+  expect_warning(sa <- suppressMessages(studyAreaFromReporting(sar, "grp", path = modPath)),
+                 "dataMod do not declare.*unknown.*5,000 m")
   expect_identical(attr(sa, "buffer"), 5000)
+  b <- studyAreaBuffer("grp", path = modPath)
+  expect_identical(attr(b, "unknown"), "dataMod")
 
   ## a module that leaves spatialExtent out of its metadata (moduleMetadata() gives list())
   bareDir <- file.path(modPath, "bareMod"); dir.create(bareDir)
@@ -77,7 +86,7 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_identical(attr(b, "bufferFrom"), "otherMod")
   expect_error(studyAreaBuffer("noSuchMod", path = modPath), "noSuchMod is not in")
 
-  sa <- studyAreaFromReporting(sar, c("dataMod", "naMod"), path = modPath)   # nothing needs a buffer
+  sa <- studyAreaFromReporting(sar, c("naMod"), path = modPath)   # nothing needs a buffer
   expect_identical(attr(sa, "buffer"), 0)
   expect_equal(sum(terra::expanse(sa)), sum(terra::expanse(sar)))
 
@@ -112,9 +121,11 @@ test_that("studyAreaFromReporting clips to spatialExtent and says what was lost"
 
   ## spatialExtents that do not overlap
   writeSAModule(modPath, "southMod", 0, spatialExtent = "terra::ext(-180, 180, -90, 0)")
-  expect_error(suppressMessages(studyAreaFromReporting(ll(49.1, 49.6), c("northMod", "southMod"),
-                                                       path = modPath)),
-               "do not overlap")
+  ## (or the area is outside them all): a warning, and studyArea is the buffered area, unclipped
+  expect_warning(sa <- suppressMessages(studyAreaFromReporting(ll(49.1, 49.6), c("northMod", "southMod"),
+                                                             path = modPath)),
+                 "No part of studyAreaReporting.*not clipped")
+  expect_lt(terra::ext(sa)$ymin, 49.1)
 })
 
 test_that("spatialExtent accepts country codes", {
@@ -135,6 +146,12 @@ test_that("spatialExtent accepts country codes", {
                                                                destinationPath = tmpdir)),
                  "outside")
   expect_gt(terra::ext(sa)$ymin, 48.95)
+
+  ## entirely in the United States: a warning, not an error
+  us <- terra::shift(sar, 0, -3)
+  expect_warning(sa <- suppressMessages(studyAreaFromReporting(us, "canMod", path = modPath,
+                                                               destinationPath = tmpdir)),
+                 "No part of studyAreaReporting")
 })
 
 test_that("simInit builds studyArea from studyAreaReporting before .inputObjects", {
@@ -201,11 +218,58 @@ test_that("simInit with studyArea only says what buffer it needs; with both, che
                                            studyAreaReporting = sar)))
 })
 
-test_that("simInit warns when a module also creates studyArea", {
+test_that("simInit does not build studyArea when a module creates it or a buffer is unknown", {
   testInit("terra")
   modPath <- file.path(tmpdir, "modules")
-  writeSAModule(modPath, "makerMod", 1000, createsStudyArea = TRUE)
-  expect_warning(simInit(modules = "makerMod", paths = list(modulePath = modPath),
-                         objects = list(studyAreaReporting = saSquare())),
-                 "also create studyArea")
+  writeSAModule(modPath, "makerMod", 1000, createsStudyArea = TRUE)   # e.g. fireSense_ELFs
+  writeSAModule(modPath, "fireMod", 20000)
+  writeSAModule(modPath, "oldMod")                                    # declares nothing
+  sar <- saSquare()
+
+  expect_message(sim <- simInit(modules = c("makerMod", "fireMod"), paths = list(modulePath = modPath),
+                                objects = list(studyAreaReporting = sar)),
+                 "not built from studyAreaReporting: module\\(s\\) makerMod create studyArea")
+  expect_null(attr(sim$studyArea, "buffer"))       # the module's, not one built by simInit
+
+  expect_message(sim <- simInit(modules = c("fireMod", "oldMod"), paths = list(modulePath = modPath),
+                                objects = list(studyAreaReporting = sar)),
+                 "not built.*oldMod do not declare")
+  expect_null(sim$studyArea)
+
+  ## no module declares a buffer (an existing project): nothing built, nothing said
+  msgs <- capture_messages(sim <- simInit(modules = "oldMod", paths = list(modulePath = modPath),
+                                          objects = list(studyAreaReporting = sar)))
+  expect_false(any(grepl("studyArea", msgs)))
+  expect_null(sim$studyArea)
+
+  ## studyArea only, with a module of unknown buffer: "at least"
+  expect_message(simInit(modules = c("fireMod", "oldMod"), paths = list(modulePath = modPath),
+                         objects = list(studyArea = sar)),
+                 "at least 20,000 m.*oldMod do not declare")
+})
+
+test_that("simInit keeps a studyArea that comes through inputs or alreadyRun", {
+  testInit("terra")
+  modPath <- file.path(tmpdir, "modules")
+  writeSAModule(modPath, "fireMod", 20000)
+  sar <- saSquare()
+  mine <- terra::buffer(sar, 30000)
+
+  f <- file.path(tmpdir, "studyArea.gpkg")
+  terra::writeVector(mine, f, overwrite = TRUE)
+  sim <- simInit(modules = "fireMod", paths = list(modulePath = modPath),
+                 objects = list(studyAreaReporting = sar),
+                 inputs = data.frame(objectName = "studyArea", file = f, fun = "terra::vect",
+                                     stringsAsFactors = FALSE))
+  expect_null(attr(sim$studyArea, "buffer"))
+  expect_equal(sum(terra::expanse(sim$studyArea)), sum(terra::expanse(mine)), tolerance = 1e-6)
+
+  ## an earlier run whose module made studyArea (a 150 km square)
+  writeSAModule(modPath, "makerMod", createsStudyArea = TRUE)
+  prev <- spades(simInit(modules = "makerMod", paths = list(modulePath = modPath)))
+  mine <- prev$studyArea
+  sim <- simInit(modules = "fireMod", paths = list(modulePath = modPath),
+                 objects = list(studyAreaReporting = sar), alreadyRun = list(sim = prev))
+  expect_null(attr(sim$studyArea, "buffer"))
+  expect_equal(sum(terra::expanse(sim$studyArea)), sum(terra::expanse(mine)), tolerance = 1e-6)
 })
