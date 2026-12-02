@@ -87,11 +87,11 @@
 #'     \tab  This is used in `simInit`; if set to `TRUE` then the `.inputObjects`
 #'           function will be run; if `FALSE`, then it will be skipped.\cr
 #'
-#'   `spades.verboseStudyArea` \tab `getOption("reproducible.verbose")`
+#'   `spades.verboseStudyArea` \tab `1`
 #'     \tab The messages and warnings of [studyAreaFromReporting()] and of `simInit()` about
 #'           `studyArea`, `studyAreaReporting` and the buffer. `0` or less turns them off, and
 #'           `simInit()` then skips the check that a supplied `studyArea` covers
-#'           `studyAreaReporting` plus the buffer.\cr
+#'           `studyAreaReporting` plus the buffer. Independent of `reproducible.verbose`.\cr
 #'
 #'   `spades.studyAreaFromReporting` \tab `TRUE`
 #'     \tab If `FALSE`, `simInit()` (and `SpaDES.project::setupProject()`) never build
@@ -380,6 +380,7 @@ spadesOptions <- function() {
     spades.dotInputObjects = TRUE,
     spades.DTthreads = 1L,
     spades.studyAreaFromReporting = TRUE,
+    spades.verboseStudyArea = 1,
     spades.eventFlowFont = "Noto Sans",
     spades.futureEvents = FALSE,
     spades.futurePlan = "callr",

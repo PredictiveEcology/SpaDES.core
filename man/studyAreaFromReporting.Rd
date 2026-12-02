@@ -61,7 +61,7 @@ outside that area; a message gives the share of the buffer that clipping removed
 names the modules whose buffer is unknown. Country outlines come from
 \code{geodata::world()} at its coarsest resolution: one small download, kept in
 \code{destinationPath}, after which the clip takes well under a second. If it cannot be had
-(offline, nothing on disk), a message says so and \code{studyArea} is not clipped to it.
+(offline and never downloaded, or no \code{geodata}), it is an error.
 
 \code{\link[=simInit]{simInit()}} does this itself when \code{objects} has \code{studyAreaReporting} and nothing supplies
 \code{studyArea}: not \code{objects}, \code{inputs}, \code{alreadyRun}, nor any module (one that lists

@@ -22,7 +22,7 @@
 #' names the modules whose buffer is unknown. Country outlines come from
 #' `geodata::world()` at its coarsest resolution: one small download, kept in
 #' `destinationPath`, after which the clip takes well under a second. If it cannot be had
-#' (offline, nothing on disk), a message says so and `studyArea` is not clipped to it.
+#' (offline and never downloaded, or no `geodata`), it is an error.
 #'
 #' [simInit()] does this itself when `objects` has `studyAreaReporting` and nothing supplies
 #' `studyArea`: not `objects`, `inputs`, `alreadyRun`, nor any module (one that lists
@@ -61,10 +61,10 @@ studyAreaFromReporting <- function(studyAreaReporting, modules,
   .studyAreaQuietly(.studyAreaBuild(studyAreaReporting, needs, destinationPath))
 }
 
-## options(spades.verboseStudyArea = ), else reproducible.verbose: <= 0 is no study-area
+## options(spades.verboseStudyArea = ), independent of reproducible.verbose: <= 0 is no study-area
 ## messages or warnings
 .studyAreaVerbose <- function()
-  getOption("spades.verboseStudyArea", getOption("reproducible.verbose", 1))
+  getOption("spades.verboseStudyArea", 1)
 
 .studyAreaQuietly <- function(expr) {
   if (.studyAreaVerbose() > 0) return(expr)
@@ -169,15 +169,12 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
     v <- if (is.character(e)) {
       vs <- lapply(e, function(cc) {
         g <- .countryOutline(cc, destinationPath)
-        if (is.null(g)) return(NULL)
         if (!is.null(within)) {
           box <- terra::as.polygons(terra::ext(terra::project(within, terra::crs(g))) + 1, crs = terra::crs(g))
           g <- terra::crop(g, box)
         }
         g
       })
-      ## an outline that could not be had: this module's limit is not applied
-      if (any(vapply(vs, is.null, logical(1)))) return(NULL)
       vs <- Filter(length, vs)
       if (!length(vs)) return(terra::vect(terra::ext(0, 1, 0, 1), crs = crs)[0])   # empty: the country is not near
       terra::aggregate(do.call(rbind, vs))
@@ -186,8 +183,6 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
     }
     terra::project(v, crs)
   })
-  polys <- Filter(Negate(is.null), polys)
-  if (!length(polys)) return(NULL)
   ## empty when no area near `within` is valid for every module; not by area: terra gives 0 for a
   ## polygon spanning all 360 degrees of longitude
   Reduce(function(a, b) {
@@ -199,8 +194,8 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
 
 ## A country's outline: GADM level 0 at geodata::world()'s coarsest resolution (one 0.7 MB file
 ## for every country, read in well under a second; borders within about 100 m of GADM's at its
-## vertices). Downloaded once to `destinationPath`, and kept in memory for the session. NULL, with a
-## message, when it cannot be had (offline and not on disk, or no geodata).
+## vertices). Downloaded once to `destinationPath`, and kept in memory for the session. An error
+## when it cannot be had (offline and not on disk, or no geodata): spatialExtent is a hard limit.
 .countryOutline <- function(cc, destinationPath) {
   if (is.null(.pkgEnv$.worldOutlines)) .pkgEnv$.worldOutlines <- list()
   w <- .pkgEnv$.worldOutlines[[destinationPath]]
@@ -208,12 +203,11 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
     hasGeodata <- requireNamespace("geodata", quietly = TRUE)
     w <- if (hasGeodata)
       tryCatch(geodata::world(resolution = 5, level = 0, path = destinationPath), error = function(e) NULL)
-    if (is.null(w)) {
-      message("Could not get the outline of country '", cc, "' (",
-              if (hasGeodata) "geodata::world() failed; offline?" else "the geodata package is not installed",
-              "); studyArea is not clipped to it")
-      return(NULL)
-    }
+    if (is.null(w))
+      stop("Could not get the outline of country '", cc, "' (",
+           if (hasGeodata) "geodata::world() failed; offline?" else "the geodata package is not installed",
+           "), which a module's spatialExtent needs to clip studyArea. It is a 0.7 MB download, ",
+           "kept in destinationPath after the first time; or supply studyArea yourself.", call. = FALSE)
     w <- terra::wrap(if (inherits(w, "PackedSpatVector")) terra::unwrap(w) else w)
     .pkgEnv$.worldOutlines[[destinationPath]] <- w
   }
@@ -225,10 +219,11 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
   sar <- if (inherits(studyAreaReporting, "SpatVector")) studyAreaReporting else terra::vect(studyAreaReporting)
   w <- .studyAreaWidth(needs)
   sa <- if (w$width > 0) terra::aggregate(terra::buffer(sar, w$width)) else sar
-  if (w$width > 0)
-    message("studyArea: studyAreaReporting plus a ", format(w$width, big.mark = ",", scientific = FALSE),
-            " m buffer (largest .studyAreaExpectsBuffer, from ", w$from, ")",
-            if (length(w$unknown)) paste0("; ", .studyAreaUnknownText(w$unknown)))
+  message("studyArea: studyAreaReporting plus a ", format(w$width, big.mark = ",", scientific = FALSE),
+          " m buffer (",
+          if (w$width > 0) paste0("largest .studyAreaExpectsBuffer, from ", w$from)
+          else "no module declares a buffer above 0", ")",
+          if (length(w$unknown)) paste0("; ", .studyAreaUnknownText(w$unknown)))
   valid <- .studyAreaValidArea(needs[["spatialExtent"]], terra::crs(sar), destinationPath, within = sa)
   if (!is.null(valid) && !length(valid)) {
     warning("No part of studyAreaReporting or its buffer is where every module is valid ",
@@ -245,7 +240,7 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
     if (w$width > 0) {
       lost <- (before - sum(terra::expanse(sa))) / (before - areaSAR)
       if (lost > 1e-3)
-        message(sprintf("studyArea: clipping to the modules' spatialExtent removed %.0f%% of the buffer",
+        message(sprintf("studyArea: clipping to the modules' spatialExtent removed %.1f%% of the buffer",
                         100 * min(lost, 1)))
     }
   }

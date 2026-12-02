@@ -1,4 +1,4 @@
-## testInit() sets reproducible.verbose = FALSE, which spades.verboseStudyArea falls back to
+## independent of reproducible.verbose, which testInit() sets to FALSE
 withr::local_options(list(spades.verboseStudyArea = 1))
 
 ## studyAreaFromReporting() and simInit(objects = list(studyAreaReporting = ...)) (#550)
@@ -132,7 +132,7 @@ test_that("studyAreaFromReporting clips to spatialExtent and says what was lost"
 
   ## the reporting area is all north of 49; the 20 km buffer reaches south of it
   expect_message(sa <- studyAreaFromReporting(ll(49.1, 49.6), "northMod", path = modPath),
-                 "removed [0-9]+% of the buffer")
+                 "removed [0-9.]+% of the buffer")
   expect_gte(terra::ext(sa)$ymin, 49 - 1e-6)
   expect_no_warning(suppressMessages(studyAreaFromReporting(ll(49.1, 49.6), "northMod", path = modPath)))
 
@@ -160,16 +160,15 @@ test_that("spatialExtent accepts country codes", {
   md <- moduleMetadata(module = "canMod", path = modPath)
   expect_identical(md$spatialExtent, "CAN")
 
-  ## no outline (offline, nothing on disk): a message, and studyArea is not clipped
+  ## no outline (offline, nothing on disk): an error, as spatialExtent is a hard limit
   skip_if_not_installed("geodata")
   sar <- terra::vect("POLYGON ((-120.5 48.8, -119.5 48.8, -119.5 49.4, -120.5 49.4, -120.5 48.8))",
                      crs = "EPSG:4326")
   local({
     local_mocked_bindings(world = function(...) NULL, .package = "geodata")
-    expect_message(sa <- studyAreaFromReporting(sar, "canMod", path = modPath,
-                                                destinationPath = file.path(tmpdir, "offline")),
-                   "Could not get the outline of country 'CAN'.*not clipped")
-    expect_equal(sum(terra::expanse(sa)), sum(terra::expanse(sar)))
+    expect_error(suppressMessages(studyAreaFromReporting(sar, "canMod", path = modPath,
+                                                         destinationPath = file.path(tmpdir, "offline"))),
+                 "Could not get the outline of country 'CAN'")
   })
 
   skip_on_cran()
@@ -281,6 +280,13 @@ test_that("simInit with studyArea only says what buffer it needs; with both, che
                               objects = list(studyArea = sar, studyAreaReporting = sar)))
     expect_no_message(studyAreaFromReporting(sar, "fireMod", path = modPath), message = "studyArea")
   })
+
+  ## reproducible.verbose = 0 does not turn the check off
+  withr::with_options(list(spades.verboseStudyArea = NULL, reproducible.verbose = 0), {
+    expect_warning(simInit(modules = "fireMod", paths = list(modulePath = modPath),
+                           objects = list(studyArea = sar, studyAreaReporting = sar)),
+                   "does not cover")
+  })
 })
 
 test_that("simInit: a module that creates studyArea, or declares no buffer", {
@@ -301,6 +307,13 @@ test_that("simInit: a module that creates studyArea, or declares no buffer", {
                                 objects = list(studyAreaReporting = sar)),
                  "20,000 m buffer.*fireMod.*oldMod do not declare")
   expect_identical(attr(sim$studyArea, "buffer"), 20000)
+
+  ## nothing known above 0: still says it built studyArea, and names the unknown module
+  writeSAModule(modPath, "zeroMod", 0)
+  expect_message(sim <- simInit(modules = c("zeroMod", "oldMod"), paths = list(modulePath = modPath),
+                                objects = list(studyAreaReporting = sar)),
+                 "plus a 0 m buffer \\(no module declares a buffer above 0\\).*oldMod do not declare")
+  expect_identical(attr(sim$studyArea, "buffer"), 0)
 
   ## no module declares a buffer (an existing project): nothing built, nothing said
   msgs <- capture_messages(sim <- simInit(modules = "oldMod", paths = list(modulePath = modPath),
