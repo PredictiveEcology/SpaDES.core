@@ -9,10 +9,15 @@ studyAreaFromReporting(
   studyAreaReporting,
   modules,
   path = getOption("spades.modulePath"),
-  destinationPath = getOption("reproducible.destinationPath", tempdir())
+  destinationPath = getOption("reproducible.destinationPath", tempdir()),
+  params = list()
 )
 
-studyAreaBuffer(modules, path = getOption("spades.modulePath"))
+studyAreaBuffer(
+  modules,
+  path = getOption("spades.modulePath"),
+  params = list()
+)
 }
 \arguments{
 \item{studyAreaReporting}{A \code{SpatVector} or \code{sf} polygon: the area the user wants
@@ -23,6 +28,10 @@ results for.}
 \item{path}{The module path(s); each module is looked for in each.}
 
 \item{destinationPath}{Folder that country polygons (\code{geodata::gadm()}) are downloaded to.}
+
+\item{params}{Optional. Parameters as for \code{\link[=simInit]{simInit()}}: a \code{.studyAreaExpectsBuffer} in a
+module's element replaces that module's default; one in \code{.globals} replaces it for every
+module that declares the parameter (a module's own element wins), as in \code{\link[=simInit]{simInit()}}.}
 }
 \value{
 \code{studyArea}, of the same class as \code{studyAreaReporting}, with attributes

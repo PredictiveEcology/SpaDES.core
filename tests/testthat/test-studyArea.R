@@ -86,6 +86,20 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_identical(attr(b, "bufferFrom"), "otherMod")
   expect_error(studyAreaBuffer("noSuchMod", path = modPath), "noSuchMod is not in")
 
+  ## a user's value, as simInit() merges it: module element, else .globals (declaring modules only)
+  expect_equal(as.numeric(studyAreaBuffer(c("fireMod", "vegMod"), path = modPath,
+                                          params = list(vegMod = list(.studyAreaExpectsBuffer = 30000)))), 30000)
+  expect_equal(as.numeric(studyAreaBuffer(c("fireMod", "vegMod"), path = modPath,
+                                          params = list(.globals = list(.studyAreaExpectsBuffer = 1000)))), 1000)
+  b <- studyAreaBuffer(c("fireMod", "dataMod"), path = modPath,
+                       params = list(.globals = list(.studyAreaExpectsBuffer = 1000),
+                                     fireMod = list(.studyAreaExpectsBuffer = 8000)))
+  expect_equal(as.numeric(b), 8000)
+  expect_identical(attr(b, "unknown"), "dataMod")   # .globals does not reach a module without it
+  sa <- suppressMessages(studyAreaFromReporting(sar, c("fireMod", "vegMod"), path = modPath,
+                                                params = list(fireMod = list(.studyAreaExpectsBuffer = 0))))
+  expect_identical(attr(sa, "buffer"), 5000)
+
   sa <- studyAreaFromReporting(sar, c("naMod"), path = modPath)   # nothing needs a buffer
   expect_identical(attr(sa, "buffer"), 0)
   expect_equal(sum(terra::expanse(sa)), sum(terra::expanse(sar)))
@@ -189,6 +203,17 @@ test_that("simInit builds studyArea from studyAreaReporting before .inputObjects
                                   params = list(.globals = list(.studyAreaExpectsBuffer = 30000)),
                                   objects = list(studyAreaReporting = sar)))
   expect_identical(attr(sim$studyArea, "buffer"), 30000)
+
+  ## a module's own value wins over .globals, as in studyAreaBuffer(params = )
+  sim <- suppressMessages(simInit(modules = c("fireMod", "vegMod"), paths = list(modulePath = modPath),
+                                  params = list(.globals = list(.studyAreaExpectsBuffer = 1000),
+                                                fireMod = list(.studyAreaExpectsBuffer = 8000)),
+                                  objects = list(studyAreaReporting = sar)))
+  expect_identical(attr(sim$studyArea, "buffer"), 8000)
+  expect_identical(as.numeric(studyAreaBuffer(c("fireMod", "vegMod"), path = modPath,
+                                              params = list(.globals = list(.studyAreaExpectsBuffer = 1000),
+                                                            fireMod = list(.studyAreaExpectsBuffer = 8000)))),
+                   8000)
 })
 
 test_that("simInit with studyArea only says what buffer it needs; with both, checks coverage", {

@@ -36,6 +36,9 @@
 #' @param modules Character. Module names. A parent module brings in its children.
 #' @param path The module path(s); each module is looked for in each.
 #' @param destinationPath Folder that country polygons (`geodata::gadm()`) are downloaded to.
+#' @param params Optional. Parameters as for [simInit()]: a `.studyAreaExpectsBuffer` in a
+#'   module's element replaces that module's default; one in `.globals` replaces it for every
+#'   module that declares the parameter (a module's own element wins), as in [simInit()].
 #'
 #' @return `studyArea`, of the same class as `studyAreaReporting`, with attributes
 #'   `buffer` (metres) and `bufferFrom` (the module that needs it, or `NULL`).
@@ -51,8 +54,9 @@
 #' }
 studyAreaFromReporting <- function(studyAreaReporting, modules,
                                    path = getOption("spades.modulePath"),
-                                   destinationPath = getOption("reproducible.destinationPath", tempdir())) {
-  needs <- .studyAreaNeedsFromFiles(modules, path)
+                                   destinationPath = getOption("reproducible.destinationPath", tempdir()),
+                                   params = list()) {
+  needs <- .studyAreaNeedsFromFiles(modules, path, params)
   .studyAreaBuild(studyAreaReporting, needs, destinationPath)
 }
 
@@ -60,8 +64,8 @@ studyAreaFromReporting <- function(studyAreaReporting, modules,
 #'   (metres; `0` if none), with attributes `bufferFrom`, the module it comes from, and
 #'   `unknown`, the modules that do not declare one.
 #' @export
-studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
-  w <- .studyAreaWidth(.studyAreaNeedsFromFiles(modules, path))
+studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), params = list()) {
+  w <- .studyAreaWidth(.studyAreaNeedsFromFiles(modules, path, params))
   structure(w$width, bufferFrom = w$from, unknown = w$unknown)
 }
 
@@ -86,7 +90,8 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
              spatialExtent = I(spatialExtent), stringsAsFactors = FALSE)
 }
 
-.studyAreaNeedsFromFiles <- function(modules, path) {
+.studyAreaNeedsFromFiles <- function(modules, path, params = list()) {
+  nm <- ".studyAreaExpectsBuffer"
   rows <- list()
   todo <- unlist(modules)
   while (length(todo)) {
@@ -95,8 +100,16 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath")) {
     if (is.null(p)) stop("Module ", m, " is not in ", paste(path, collapse = ", "), call. = FALSE)
     md <- moduleMetadata(module = m, path = p)
     pars <- md[["parameters"]]
-    decl <- ".studyAreaExpectsBuffer" %in% pars[["paramName"]]
-    buf <- if (decl) pars[["default"]][[match(".studyAreaExpectsBuffer", pars[["paramName"]])]]
+    decl <- nm %in% pars[["paramName"]]
+    buf <- if (decl) pars[["default"]][[match(nm, pars[["paramName"]])]]
+    ## a user's value, as simInit() merges it: the module's own element, else `.globals`
+    ## (which reaches only modules that declare the parameter)
+    if (nm %in% names(params[[m]])) {
+      decl <- TRUE
+      buf <- params[[m]][[nm]]
+    } else if (decl && nm %in% names(params[[".globals"]])) {
+      buf <- params[[".globals"]][[nm]]
+    }
     ## a parent module runs nothing itself: only its children count
     if (!length(unlist(md[["childModules"]])))
       rows[[m]] <- .studyAreaNeedsTable(m, decl, .studyAreaBufferValue(buf, m), list(md[["spatialExtent"]]))
