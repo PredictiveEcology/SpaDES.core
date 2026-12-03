@@ -223,6 +223,8 @@
 
 ## Bug fixes
 
+* `simInit()` no longer fails with "argument 1 is not a vector" (or "names(x) must be a character vector") when an object a module expects comes through `inputs` rather than `objects`, and that module's `.inputObjects` runs. `objects` was subset by every user-supplied name, including those from `inputs`.
+
 * `P()` works when a calling function's source file no longer exists. Outside an event, `P()` looks for the calling module through the source files of the functions on the stack, and stopped with "Specified path ... does not exist" on the first one missing: a package installed with source references points at its install-time temporary folder (testthat's and rlang's, in a test). Such files are now skipped.
 
 * A future started inside a module's event no longer carries the whole `simList` to its worker. `spades()` keeps the running `simList` in `savedSimEnv()`, an environment that was built into the package's lazy-load database. With SpaDES.core installed with source references, every call of its code on the stack reaches those environments when serialized, and future (1.82.0) sends `sys.calls()` with every future: a module running futures on a cluster sent the whole `simList` once per SpaDES.core frame, about 3 GB per future in one LandWeb summary. The environment is now made when the package loads.
