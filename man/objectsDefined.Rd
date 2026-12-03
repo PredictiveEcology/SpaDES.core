@@ -42,9 +42,12 @@ reproject it.
 \code{objectsDefined()} does the same for any object name pattern.
 }
 \examples{
-\dontrun{
-  out <- SpaDES.project::setupProject(modules = c("PredictiveEcology/Biomass_core@main"))
-  studyAreasDefined(out)
-  rasterToMatchDefined(out, file = "rasterToMatch.md")
-}
+# the sample modules that come with SpaDES.core
+x <- list(modules = "SpaDES_sampleModules",
+          paths = list(modulePath = system.file("sampleModules", package = "SpaDES.core")))
+objectsDefined(x, "^landscape$")
+studyAreasDefined(x) # none of them uses a study area
+f <- tempfile(fileext = ".md")
+objectsDefined(x, "^caribou$", file = f)
+cat(readLines(f), sep = "\n")
 }
