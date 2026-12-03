@@ -97,3 +97,22 @@ test_that("the vignette renders from vignettes/, with its tables and cross-refer
   expect_match(page, 'href="#tab:moduleInputs-modR"', fixed = TRUE)
   expect_false(grepl("@ref(", page, fixed = TRUE))
 })
+
+test_that("moduleRmdToVignette() copies a bibliography kept in the module's root", {
+  ## The MPB modules (e.g. achubaty/mpbPine) keep `bibliography.bib` beside the
+  ## .Rmd and name it in the header's list form. Only citations/ and figures/ were
+  ## copied, so pandoc could not find the file from vignettes/ and pkgdown failed:
+  ## "File bibliography.bib not found in resource path".
+  d <- file.path(tempdir(), paste0("rmdVig", .rndstr(len = 4)))
+  on.exit(unlink(d, recursive = TRUE), add = TRUE)
+  md <- file.path(d, "modB")
+  dir.create(md, recursive = TRUE)
+  writeLines(c("---", "title: modB", "bibliography:", "  - bibliography.bib", "---", "", "Text."),
+             file.path(md, "modB.Rmd"))
+  writeLines("@misc{a, title = {A}}", file.path(md, "bibliography.bib"))
+
+  moduleRmdToVignette("modB", md)
+  expect_true(file.exists(file.path(md, "vignettes", "bibliography.bib")))
+  expect_identical(readLines(file.path(md, "vignettes", "bibliography.bib")),
+                   "@misc{a, title = {A}}")
+})
