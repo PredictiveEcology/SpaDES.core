@@ -17,12 +17,14 @@
 #'
 #' `studyAreaFromReporting()` buffers `studyAreaReporting` by the largest
 #' `.studyAreaExpectsBuffer` of `modules`, then clips the result to the area where every
-#' module's `spatialExtent` holds. A warning says if part of `studyAreaReporting` itself is
+#' module's `spatialExtent` holds. The result is always one dissolved feature, without
+#' `studyAreaReporting`'s columns, whatever the buffer. A warning says if part of `studyAreaReporting` itself is
 #' outside that area; a message gives the share of the buffer that clipping removed, and
 #' names the modules whose buffer is unknown. Country outlines come from
 #' `geodata::world()` at its coarsest resolution: one small download, kept in
-#' `destinationPath`, after which the clip takes well under a second. If it cannot be had
-#' (offline and never downloaded, or no `geodata`), it is an error.
+#' `destinationPath` (one folder per user by default), after which the clip takes well under a
+#' second. If it cannot be had (offline and never downloaded, or no `geodata`), building
+#' `studyArea` is an error; the coverage check below instead uses the unclipped buffer, with a message.
 #'
 #' [simInit()] does this itself when `objects` has `studyAreaReporting` and nothing supplies
 #' `studyArea`: not `objects`, `inputs`, `alreadyRun`, nor any module (one that lists
@@ -37,6 +39,7 @@
 #' @param modules Character. Module names. A parent module brings in its children.
 #' @param path The module path(s); each module is looked for in each.
 #' @param destinationPath Folder that country outlines (`geodata::world()`) are downloaded to.
+#'   Defaults to one folder per user, so they are downloaded once, not once per project.
 #' @param params Optional. Parameters as for [simInit()]: a `.studyAreaExpectsBuffer` in a
 #'   module's element replaces that module's default; one in `.globals` replaces it for every
 #'   module that declares the parameter (a module's own element wins), as in [simInit()].
@@ -55,7 +58,7 @@
 #' }
 studyAreaFromReporting <- function(studyAreaReporting, modules,
                                    path = getOption("spades.modulePath"),
-                                   destinationPath = getOption("reproducible.destinationPath", tempdir()),
+                                   destinationPath = .studyAreaOutlinePath(),
                                    params = list()) {
   needs <- .studyAreaNeedsFromFiles(modules, path, params)
   .studyAreaQuietly(.studyAreaBuild(studyAreaReporting, needs, destinationPath))
@@ -194,7 +197,7 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
 
 ## A country's outline: GADM level 0 at geodata::world()'s coarsest resolution (one 0.7 MB file
 ## for every country, read in well under a second; borders within about 100 m of GADM's at its
-## vertices). Downloaded once to `destinationPath`, and kept in memory for the session. An error
+## vertices). Downloaded once to `destinationPath` (default: per user), and kept in memory for the session. An error
 ## when it cannot be had (offline and not on disk, or no geodata): spatialExtent is a hard limit.
 .countryOutline <- function(cc, destinationPath) {
   if (is.null(.pkgEnv$.worldOutlines)) .pkgEnv$.worldOutlines <- list()
@@ -207,7 +210,7 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
       stop("Could not get the outline of country '", cc, "' (",
            if (hasGeodata) "geodata::world() failed; offline?" else "the geodata package is not installed",
            "), which a module's spatialExtent needs to clip studyArea. It is a 0.7 MB download, ",
-           "kept in destinationPath after the first time; or supply studyArea yourself.", call. = FALSE)
+           "kept for later sessions after the first time; or supply studyArea yourself.", call. = FALSE)
     w <- terra::wrap(if (inherits(w, "PackedSpatVector")) terra::unwrap(w) else w)
     .pkgEnv$.worldOutlines[[destinationPath]] <- w
   }
@@ -215,16 +218,21 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
   w[w$GID_0 == cc]
 }
 
-.studyAreaBuild <- function(studyAreaReporting, needs, destinationPath) {
+## The per-user folder for country outlines: one download, not one per project
+.studyAreaOutlinePath <- function() tools::R_user_dir("SpaDES.core", "cache")
+
+## `clip = FALSE`: no clipping to the modules' spatialExtent
+.studyAreaBuild <- function(studyAreaReporting, needs, destinationPath, clip = TRUE) {
   sar <- if (inherits(studyAreaReporting, "SpatVector")) studyAreaReporting else terra::vect(studyAreaReporting)
   w <- .studyAreaWidth(needs)
-  sa <- if (w$width > 0) terra::aggregate(terra::buffer(sar, w$width)) else sar
+  ## always one dissolved feature, whatever the buffer
+  sa <- terra::aggregate(if (w$width > 0) terra::buffer(sar, w$width) else sar)
   message("studyArea: studyAreaReporting plus a ", format(w$width, big.mark = ",", scientific = FALSE),
           " m buffer (",
           if (w$width > 0) paste0("largest .studyAreaExpectsBuffer, from ", w$from)
           else "no module declares a buffer above 0", ")",
           if (length(w$unknown)) paste0("; ", .studyAreaUnknownText(w$unknown)))
-  valid <- .studyAreaValidArea(needs[["spatialExtent"]], terra::crs(sar), destinationPath, within = sa)
+  valid <- if (clip) .studyAreaValidArea(needs[["spatialExtent"]], terra::crs(sar), destinationPath, within = sa)
   if (!is.null(valid) && !length(valid)) {
     warning("No part of studyAreaReporting or its buffer is where every module is valid ",
             "(their spatialExtent); studyArea is not clipped to it", call. = FALSE)
@@ -263,7 +271,7 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
 
   needs <- .studyAreaNeedsFromSim(sim)
   w <- .studyAreaWidth(needs)
-  dPath <- getOption("reproducible.destinationPath", inputPath(sim))
+  dPath <- .studyAreaOutlinePath()
   sar <- objects[["studyAreaReporting"]]
   if (hasSAR && !hasSA) {
     ## the user turned automatic creation off: studyArea is left to them or the modules
@@ -285,7 +293,14 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
     ## a check only (skipped when quiet), and only when both are here; studyArea is used as supplied
     if (quiet || is.null(sar) || is.null(objects[["studyArea"]]) || w$width <= 0) return(objects)
     asVect <- function(x) if (inherits(x, "SpatVector")) x else terra::vect(x)
-    needed <- asVect(suppressMessages(suppressWarnings(.studyAreaBuild(sar, needs, dPath))))
+    ## studyArea is supplied, so nothing is built: without a country outline, check against the
+    ## unclipped buffer rather than stop
+    needed <- tryCatch(suppressMessages(suppressWarnings(.studyAreaBuild(sar, needs, dPath))),
+                       error = function(e) {
+                         message("studyArea: ", conditionMessage(e), " Coverage is checked without clipping to it.")
+                         suppressMessages(suppressWarnings(.studyAreaBuild(sar, needs, dPath, clip = FALSE)))
+                       })
+    needed <- asVect(needed)
     sa <- asVect(objects[["studyArea"]])
     needed <- terra::project(needed, terra::crs(sa))
     outside <- terra::erase(needed, terra::aggregate(sa))

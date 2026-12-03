@@ -120,6 +120,20 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_true(inherits(sa, "sf"))
 })
 
+test_that("studyArea is always one dissolved feature, also with a 0 m buffer", {
+  testInit("terra")
+  modPath <- file.path(tmpdir, "modules")
+  writeSAModule(modPath, "zeroMod", 0)
+  writeSAModule(modPath, "fireMod", 20000)
+  two <- rbind(saSquare(side = 25000), saSquare(x0 = 1225000, side = 25000))
+  two$unit <- c("A", "B")
+  for (m in c("zeroMod", "fireMod")) {
+    sa <- suppressMessages(studyAreaFromReporting(two, m, path = modPath))
+    expect_equal(nrow(sa), 1)
+    expect_equal(ncol(sa), 0)
+  }
+})
+
 test_that("studyAreaFromReporting clips to spatialExtent and says what was lost", {
   testInit("terra")
   modPath <- file.path(tmpdir, "modules")
@@ -169,6 +183,14 @@ test_that("spatialExtent accepts country codes", {
     expect_error(suppressMessages(studyAreaFromReporting(sar, "canMod", path = modPath,
                                                          destinationPath = file.path(tmpdir, "offline"))),
                  "Could not get the outline of country 'CAN'")
+
+    ## studyArea supplied too: nothing is built, so the coverage check uses the unclipped buffer
+    writeSAModule(modPath, "fireMod", 20000)
+    local_mocked_bindings(.studyAreaOutlinePath = function() file.path(tmpdir, "offline2"))
+    sarA <- terra::project(sar, "EPSG:3005")
+    expect_message(simInit(modules = c("canMod", "fireMod"), paths = list(modulePath = modPath),
+                           objects = list(studyArea = terra::buffer(sarA, 25000), studyAreaReporting = sarA)),
+                   "Could not get the outline.*without clipping")
   })
 
   skip_on_cran()
