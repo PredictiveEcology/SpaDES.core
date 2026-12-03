@@ -35,9 +35,9 @@ prose also shows \code{".."}, as advice to the reader, and is left alone;
 (\verb{\\@ref(tab:...)}) \pkg{pkgdown} would otherwise replace with its own
 format and leave unresolved. \code{pkgdown: as_is: true} is added to the YAML
 header, unless the header already has a \code{pkgdown} entry;
-\item \strong{the \verb{citations/} and \verb{figures/} directories}, which the header's
-\code{bibliography} and the text refer to by relative path. They are copied
-into \verb{vignettes/}.
+\item \strong{the \verb{citations/} and \verb{figures/} directories, and any \code{.bib} file
+beside the \code{.Rmd}}, which the header's \code{bibliography} and the text
+refer to by relative path. They are copied into \verb{vignettes/}.
 }
 
 \verb{\pkg{pkgdown}} builds from an \emph{installed} package, so install the package

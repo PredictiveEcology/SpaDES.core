@@ -223,6 +223,8 @@
 
 ## Bug fixes
 
+* `moduleRmdToVignette()` copies `.bib` files kept beside the module's `.Rmd` into `vignettes/`, as well as the `citations/` and `figures/` folders. A module whose header names a root-level bibliography (the MPB modules use `bibliography.bib`) failed to build its pkgdown site with "File bibliography.bib not found in resource path".
+
 * `P()` works when a calling function's source file no longer exists. Outside an event, `P()` looks for the calling module through the source files of the functions on the stack, and stopped with "Specified path ... does not exist" on the first one missing: a package installed with source references points at its install-time temporary folder (testthat's and rlang's, in a test). Such files are now skipped.
 
 * A future started inside a module's event no longer carries the whole `simList` to its worker. `spades()` keeps the running `simList` in `savedSimEnv()`, an environment that was built into the package's lazy-load database. With SpaDES.core installed with source references, every call of its code on the stack reaches those environments when serialized, and future (1.82.0) sends `sys.calls()` with every future: a module running futures on a cluster sent the whole `simList` once per SpaDES.core frame, about 3 GB per future in one LandWeb summary. The environment is now made when the package loads.
