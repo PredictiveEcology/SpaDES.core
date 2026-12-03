@@ -43,8 +43,11 @@ reproject it.
 }
 \examples{
 \dontrun{
+# SpaDES.project is not a dependency of SpaDES.core
+if (requireNamespace("SpaDES.project", quietly = TRUE)) {
   out <- SpaDES.project::setupProject(modules = c("PredictiveEcology/Biomass_core@main"))
   studyAreasDefined(out)
   rasterToMatchDefined(out, file = "rasterToMatch.md")
+}
 }
 }
