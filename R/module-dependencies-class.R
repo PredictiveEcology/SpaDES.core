@@ -108,8 +108,11 @@ setMethod("._outputObjectsDF",
 #' @slot version        The module version as a `numeric_version`.
 #'                      Semantic versioning is assumed <https://semver.org/>.
 #'
-#' @slot spatialExtent  Specifies the module's spatial extent as an
-#'                      `Raster::Extent` or `terra::SpatExtent` object. Default is `NA`.
+#' @slot spatialExtent  Where the module's code and science are valid, whatever data it is
+#'                      given (a hard limit, not the extent of its default data): a
+#'                      `Raster::Extent` or `terra::SpatExtent`
+#'                      (longitude and latitude), or ISO3 country codes, e.g. `"CAN"`.
+#'                      See [studyAreaFromReporting()].
 #'
 #' @slot timeframe      Specifies the valid timeframe for which the module was
 #'                      designed to simulate. Must be a [POSIXt()]
@@ -188,8 +191,9 @@ setClass(
     outputObjects = ._outputObjectsDF()
   ),
   validity = function(object) {
-    if (!is.null(object@spatialExtent) && !(isExtents(object@spatialExtent)))
-      stop("spatialExtent must be an Extent object or SpatExtent")
+    if (!is.null(object@spatialExtent) && !(isExtents(object@spatialExtent)) &&
+        !is.character(object@spatialExtent))
+      stop("spatialExtent must be an Extent, a SpatExtent, or country codes (character)")
     if (length(object@name) != 1L) stop("name must be a single character string.")
     if (length(object@description) != 1L) stop("description must be a single character string.")
     if (length(object@keywords) < 1L) stop("keywords must be supplied.")

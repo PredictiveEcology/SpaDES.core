@@ -14,6 +14,11 @@
     defineParameter(".studyAreaName", "character", NA, NA, NA,
                     "Human-readable name for the study area used - e.g., a hash of the study",
                           "area obtained using `reproducible::studyAreaName()`"),
+    defineParameter(".studyAreaExpectsBuffer", "numeric", NA, 0, NA,
+                    "Metres that this module's processes (e.g., fire spread, seed dispersal) reach",
+                    "beyond the area results are wanted for. `0`: no buffer needed; `NA`: not known yet.",
+                    "Set here by the module; a user may change it. It cannot use data the module prepares.",
+                    "See `?SpaDES.core::studyAreaFromReporting`."),
     ## .seed is optional: `list('init' = 123)` will `set.seed(123)` for the `init` event only.
     defineParameter(".seed", "list", list(), NA, NA,
                     "Named list of seeds to use for each event (names)."),

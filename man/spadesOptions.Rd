@@ -92,6 +92,18 @@ writes a \code{.tar.gz} bundle. Higher is smaller but slower.\cr
 \tab  This is used in \code{simInit}; if set to \code{TRUE} then the \code{.inputObjects}
 function will be run; if \code{FALSE}, then it will be skipped.\cr
 
+\code{spades.verboseStudyArea} \tab \code{1}
+\tab The messages and warnings of \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}} and of \code{simInit()} about
+\code{studyArea}, \code{studyAreaReporting} and the buffer. \code{0} or less turns them off, and
+\code{simInit()} then skips the check that a supplied \code{studyArea} covers
+\code{studyAreaReporting} plus the buffer. Independent of \code{reproducible.verbose}.\cr
+
+\code{spades.studyAreaFromReporting} \tab \code{TRUE}
+\tab If \code{FALSE}, \code{simInit()} (and \code{SpaDES.project::setupProject()}) never build
+\code{studyArea} from \code{studyAreaReporting}; \code{studyArea} is left to the user or the
+modules. The check that a supplied \code{studyArea} covers \code{studyAreaReporting} plus
+the buffer still runs. \code{\link[=studyAreaFromReporting]{studyAreaFromReporting()}} called directly still works.\cr
+
 \code{spades.DTthreads} \tab \code{1L}
 \tab  The default number of \pkg{data.table} threads to use.
 See also \code{?data.table::setDTthreads}.\cr
