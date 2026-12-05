@@ -188,6 +188,8 @@
 
 ## Enhancements
 
+* A new module's `.Rmd` (from `newModule()`) draws its inputs, parameters, required-packages and outputs tables with `SpaDES.docs::moduleTable()` (SpaDES.docs 0.6.6 or later, now in Suggests). In a PDF they continue across pages with their header repeated; a float shrunk with `scale_down` was cut off at the bottom of the page or, when long enough, stopped LaTeX.
+
 * `Plots()` saves `"png"`, `"jpeg"` and `"tiff"` figures with `ragg::agg_png()`, `ragg::agg_jpeg()` and `ragg::agg_tiff()` when ragg is installed: directly for a base-graphics figure, and as the `device` of `ggplot2::ggsave()` for a ggplot unless `ggsaveArgs` names one. ragg is faster than the cairo and Xlib devices that `png()` uses, and `ggsave()` already chose it for these types. `outputs(sim)` records the device that wrote a base-graphics figure (`package = "ragg"`, `fun = "agg_png"`). `deviceArgs` and `ggsaveArgs` written for `png()` still work: `type` and `antialias` are dropped, and any other argument a ragg device does not take is dropped with a warning. Without ragg (a Suggests), the figures are saved as before. `test-Plots.R`.
 
 * `newModule()` defines `doEvent.<module>` with `<-`; it wrote `=`. The module code checks (`options(spades.moduleCodeChecks = TRUE)`) note a top-level function defined with `=`, e.g. "doEvent.m (line 40) is defined with `=`; use `<-`"; in the v2 engine this is the rule `fn_defined_with_equals`. `test-simulation.R`, `test-codecheck.R`, `test-module-template.R`.
