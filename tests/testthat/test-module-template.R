@@ -316,7 +316,7 @@ test_that("a new module's Rmd knits with the event flow, index and figures", {
   testInit(c(efPkgs, "rmarkdown", "bookdown", "knitr", "kableExtra", "ggplot2", "ragg", "systemfonts",
              "textshaping"), smcc = FALSE)
   skip_on_cran(); skip_if_offline()  # the template's setup chunk downloads a badge
-  skip_if_not_installed("SpaDES.docs", "0.6.5.9000")  # the template's tables
+  skip_if_not_installed("SpaDES.docs", "0.6.6")  # the template's tables
   newModule("efKnit", tmpdir, open = FALSE)
   rmd <- file.path(tmpdir, "efKnit", "efKnit.Rmd")
   rmarkdown::render(rmd, quiet = TRUE)

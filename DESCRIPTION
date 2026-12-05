@@ -80,7 +80,7 @@ Suggests:
     RSQLite,
     rstudioapi,
     sp,
-    SpaDES.docs (>= 0.6.5.9000),
+    SpaDES.docs (>= 0.6.6),
     SpaDES.tools (>= 2.1.1),
     systemfonts,
     tcltk,
