@@ -78,6 +78,7 @@ test_that("the vignette renders from vignettes/, with its tables and cross-refer
   skip_if_not_installed("rmarkdown")
   skip_if_not_installed("bookdown")
   skip_if_not_installed("kableExtra")
+  skip_if_not_installed("SpaDES.docs", "0.6.5.9000")  # the template's tables
   skip_if_not(rmarkdown::pandoc_available(), "pandoc is not available")
 
   d <- file.path(tempdir(), paste0("rmdVig", .rndstr(len = 4)))
