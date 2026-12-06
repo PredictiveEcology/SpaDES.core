@@ -17,9 +17,9 @@
 #'         (`\@ref(tab:...)`) \pkg{pkgdown} would otherwise replace with its own
 #'         format and leave unresolved. `pkgdown: as_is: true` is added to the YAML
 #'         header, unless the header already has a `pkgdown` entry;
-#'   \item **the `citations/` and `figures/` directories**, which the header's
-#'         `bibliography` and the text refer to by relative path. They are copied
-#'         into `vignettes/`.
+#'   \item **the `citations/` and `figures/` directories, and any `.bib` file
+#'         beside the `.Rmd`**, which the header's `bibliography` and the text
+#'         refer to by relative path. They are copied into `vignettes/`.
 #' }
 #'
 #' `\pkg{pkgdown}` builds from an *installed* package, so install the package
@@ -80,6 +80,9 @@ moduleRmdToVignette <- function(module, pkgPath) {
   for (d in c("citations", "figures"))
     if (dir.exists(file.path(pkgPath, d)))
       file.copy(file.path(pkgPath, d), vignettes, recursive = TRUE)
+  ## a bibliography kept beside the .Rmd, e.g. `bibliography.bib`
+  bibs <- list.files(pkgPath, pattern = "\\.bib$", full.names = TRUE)
+  file.copy(bibs, vignettes)
 
   out <- file.path(vignettes, paste0(module, ".Rmd"))
   writeLines(lines, out)
