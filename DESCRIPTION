@@ -13,7 +13,7 @@ URL:
     https://spades-core.predictiveecology.org/,
     https://github.com/PredictiveEcology/SpaDES.core
 Date: 2026-11-16
-Version: 3.2.1.9086
+Version: 3.2.1.9087
 Authors@R: c(
     person("Alex M", "Chubaty", , "achubaty@for-cast.ca", role = c("aut"),
            comment = c(ORCID = "0000-0001-7146-8135")),
@@ -80,6 +80,7 @@ Suggests:
     RSQLite,
     rstudioapi,
     sp,
+    SpaDES.docs (>= 0.6.6),
     SpaDES.tools (>= 2.1.1),
     systemfonts,
     tcltk,
@@ -89,6 +90,7 @@ Suggests:
 Remotes:
     PredictiveEcology/Require@development,
     PredictiveEcology/reproducible@development,
+    PredictiveEcology/SpaDES.docs@development,
     PredictiveEcology/SpaDES.tools@development
 Encoding: UTF-8
 Language: en-CA

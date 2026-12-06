@@ -188,6 +188,8 @@
 
 ## Enhancements
 
+* A new module's `.Rmd` (from `newModule()`) draws its inputs, parameters, required-packages and outputs tables with `SpaDES.docs::moduleTable()` (SpaDES.docs 0.6.6 or later, now in Suggests). In a PDF they continue across pages with their header repeated; a float shrunk with `scale_down` was cut off at the bottom of the page or, when long enough, stopped LaTeX.
+
 * `Plots()` saves `"png"`, `"jpeg"` and `"tiff"` figures with `ragg::agg_png()`, `ragg::agg_jpeg()` and `ragg::agg_tiff()` when ragg is installed: directly for a base-graphics figure, and as the `device` of `ggplot2::ggsave()` for a ggplot unless `ggsaveArgs` names one. ragg is faster than the cairo and Xlib devices that `png()` uses, and `ggsave()` already chose it for these types. `outputs(sim)` records the device that wrote a base-graphics figure (`package = "ragg"`, `fun = "agg_png"`). `deviceArgs` and `ggsaveArgs` written for `png()` still work: `type` and `antialias` are dropped, and any other argument a ragg device does not take is dropped with a warning. Without ragg (a Suggests), the figures are saved as before. `test-Plots.R`.
 
 * `newModule()` defines `doEvent.<module>` with `<-`; it wrote `=`. The module code checks (`options(spades.moduleCodeChecks = TRUE)`) note a top-level function defined with `=`, e.g. "doEvent.m (line 40) is defined with `=`; use `<-`"; in the v2 engine this is the rule `fn_defined_with_equals`. `test-simulation.R`, `test-codecheck.R`, `test-module-template.R`.
@@ -224,6 +226,8 @@
 ## Bug fixes
 
 * `moduleRmdToVignette()` copies `.bib` files kept beside the module's `.Rmd` into `vignettes/`, as well as the `citations/` and `figures/` folders. A module whose header names a root-level bibliography (the MPB modules use `bibliography.bib`) failed to build its pkgdown site with "File bibliography.bib not found in resource path".
+
+* `simInit()` no longer fails with "argument 1 is not a vector" (or "names(x) must be a character vector") when an object a module expects comes through `inputs` rather than `objects`, and that module's `.inputObjects` runs. `objects` was subset by every user-supplied name, including those from `inputs`.
 
 * `P()` works when a calling function's source file no longer exists. Outside an event, `P()` looks for the calling module through the source files of the functions on the stack, and stopped with "Specified path ... does not exist" on the first one missing: a package installed with source references points at its install-time temporary folder (testthat's and rlang's, in a test). Such files are now skipped.
 
