@@ -322,7 +322,7 @@ setMethod(
 #'             completed simulation).
 #'
 #' @param type  Character string, either `"rgl"` for `igraph::rglplot`
-#' or `"tk"` for `igraph::tkplot`, `"Plot"` to use `quickPlot::Plot()`
+#' or `"tk"` for `igraph::tkplot`,
 #' or `"plot"` to use `base::plot()`, the default.
 #'
 #' @param showParents Logical. If TRUE, then any children that are grouped into parent
@@ -401,7 +401,7 @@ setMethod(
       if (grep("plot", type, ignore.case = TRUE))
         moduleDiagram(sim, showParents = showParents, plot = type, ... )
       else
-        stop("type must be one of 'rgl', 'tk', 'Plot' or 'plot'")
+        stop("type must be one of 'rgl', 'tk' or 'plot'")
     }
 })
 
@@ -428,7 +428,8 @@ setMethod(
                                    vertex.label.family,
                                    layout,
                                    rescale,
-                                   xlim, ylim, asp) {
+                                   xlim, ylim, asp,
+                                   title = "Module Diagram", plot = NULL) {
         namesModDia <- names(V(modDia))
         vcol <- if (!("vertex.color" %in% nDots)) {
           sapply(namesModDia, function(v) {
@@ -483,42 +484,19 @@ setMethod(
         ylim2 <- if (!("ylim" %in% nDots)) c(-1.1, 1.1) else dots$ylim
         asp2 <-  if (!("asp" %in% nDots)) 0 else dots$asp
 
-        notPlot <- isTRUE(dots$plot)
-        if (!isTRUE(notPlot)) {
-          plotTry <- try(Plot(modDia, plotFn = "plot", axes = FALSE,
-               vertex.color = vcol,
-               vertex.size = vertexSize,
-               vertex.size2 = vertexSize2,
-               vertex.shape = vertexShape,
-               vertex.label.cex = vertexLabelCex,
-               vertex.label.family = vertexLabelFamily,
-               layout = layout2,
-               rescale = rescale2,
-               xlim = xlim2, ylim = ylim2, asp = asp2, ...), silent = TRUE)
-          notPlot <- is(plotTry, "try-error")
-          if (notPlot)
-            message("Plot encountered an error; trying base::plot")
-        }
-        if (notPlot)
-          plot(modDia, axes = FALSE,
-               vertex.color = vcol,
-               vertex.size = vertexSize,
-               vertex.size2 = vertexSize2,
-               vertex.shape = vertexShape,
-               vertex.label.cex = vertexLabelCex,
-               vertex.label.family = vertexLabelFamily,
-               layout = layout2,
-               rescale = rescale2,
-               xlim = xlim2, ylim = ylim2, asp = asp2, ...)
-
+        plot(modDia, axes = FALSE,
+             vertex.color = vcol,
+             vertex.size = vertexSize,
+             vertex.size2 = vertexSize2,
+             vertex.shape = vertexShape,
+             vertex.label.cex = vertexLabelCex,
+             vertex.label.family = vertexLabelFamily,
+             layout = layout2,
+             rescale = rescale2,
+             xlim = xlim2, ylim = ylim2, asp = asp2, main = title, ...)
       }
 
-      if ("title" %in% nDots) {
-        PlotRemovingDots(modDia = modDia, plotFn = "plot", axes = FALSE, ...)
-      } else {
-        PlotRemovingDots(modDia = modDia, plotFn = "plot", axes = FALSE,
-                         title = "Module Diagram", ...)
-      }
+      PlotRemovingDots(modDia = modDia, plotFn = "plot", axes = FALSE, ...)
     }
 })
 
@@ -531,7 +509,7 @@ setMethod(
 #'
 #' @inheritParams depsEdgeList
 #'
-#' @param ... Arguments passed to `Plot`
+#' @param ... Arguments passed to `plot()`; `title` is used as `main`.
 #'
 #' @return A list with 2 elements, an [igraph::igraph] object and an `igraph` communities object.
 #'
@@ -601,12 +579,10 @@ setMethod(
         if (plot) {
           vs <- c(15, 0)[(names(V(grph)) %in% parents) + 1]
           dots <- list(...)
-          if ("title" %in% names(dots)) {
-            Plot(grps, grph - e, vertex.size = vs, plotFn = "plot", axes = FALSE, ...)
-          } else {
-            Plot(grps, grph - e, vertex.size = vs, plotFn = "plot", axes = FALSE,
-                 title = "Module Graph", ...)
-          }
+          if (!"title" %in% names(dots)) dots$title <- "Module Graph"
+          names(dots)[names(dots) == "title"] <- "main"
+          ## "plot" as a string, so the call finds the function, not the `plot` argument
+          do.call("plot", c(list(grps, grph - e, vertex.size = vs, axes = FALSE), dots))
         }
         return(invisible(list(graph = grph, communities = grps)))
       }

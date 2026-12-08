@@ -285,7 +285,6 @@ parameters <- list(
 
 ftmp <- tempfile("spades_vignetteOutputs", fileext = ".pdf")
 pdf(ftmp)
-clearPlot()
 
 # run just 1 year for vignette
 mySim <- simInitAndSpades(
@@ -413,10 +412,8 @@ mySim <- simInit(times = times, params = parameters, modules = modules, paths = 
 
 ## examine simulation module (object) dependencies
 depsEdgeList(mySim, FALSE)      # all object dependency relationships
-clearPlot()
 moduleDiagram(mySim)            # simplified visual representation of modules
 
-clearPlot()
 moduleDiagram(mySim, showParents = TRUE) # similar, but showing parent module grouping
 
 # detailed visual representation of objects
@@ -585,7 +582,6 @@ params(mySim)$randomLandscapes$.saveObjects
 params(mySim)$randomLandscapes$.savePath
 ftmp <- tempfile(pattern = "spades_vignetteOutputs", fileext = ".pdf")
 pdf(ftmp)
-clearPlot()
 mySim2 <- spades(mySim)
 
 # More sophisticated, passing arguments to outputs()

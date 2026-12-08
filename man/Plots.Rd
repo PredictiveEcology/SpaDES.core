@@ -2,7 +2,7 @@
 % Please edit documentation in R/Plots.R
 \name{Plots}
 \alias{Plots}
-\title{\code{Plot} wrapper intended for use in a SpaDES module}
+\title{Plotting wrapper intended for use in a SpaDES module}
 \usage{
 Plots(
   data,
@@ -22,14 +22,15 @@ Plots(
 }
 \arguments{
 \item{data}{An (optional) arbitrary data object. If supplied, it will be passed as
-the first argument to \code{Plot} function, and should contain all the data
+the first argument to \code{fn}, and should contain all the data
 required for the inner plotting. If passing a \code{RasterLayer},
 it may be a good idea to set \code{names(RasterLayer)} so that
 multiple layers can be plotted without overlapping each other. When a custom \code{fn}
 is used and all arguments for \code{fn} are supplied and named, then this can be omitted.
 See examples.}
 
-\item{fn}{An arbitrary plotting function. If not provided, defaults to using \code{quickPlot::Plot}}
+\item{fn}{An arbitrary plotting function. If not provided, defaults to \code{terra::plot} for
+spatial objects and \code{plot} otherwise.}
 
 \item{filename}{A name that will be the base for the files that will be saved, i.e,
 do not supply the file extension, as this will be determined based on \code{types}.
@@ -54,8 +55,8 @@ When \pkg{ragg} is installed and \code{ggsaveArgs} names no \code{device}, \code
 \code{ragg::agg_jpeg()} and \code{ragg::agg_tiff()}; \code{type} and \code{antialias}, which only
 the \pkg{grDevices} devices take, are then dropped.}
 
-\item{usePlot}{Logical. If \code{TRUE}, the default, then the plot will occur
-with \code{quickPlot::Plot}, so it will be arranged with previously existing plots.}
+\item{usePlot}{Deprecated and ignored, with a warning if \code{TRUE}. It used to send
+screen output through \code{quickPlot::Plot}, which SpaDES.core no longer uses.}
 
 \item{deviceArgs}{An optional list of arguments passed to the device that saves
 a figure that is not a \code{ggplot} object, e.g., a plotted \code{RasterLayer}:
@@ -92,9 +93,7 @@ the plots will occur.
 Specifically, the two common formats would be to \code{"screen"} or to disk as an image file,
 such as \code{"png"}.
 \emph{This has currently been tested with \code{ggplot2}, \code{RasterLayer}, and \code{tmap} objects.}
-The default (or change with e.g., \verb{fn = "print", usePlot = FALSE}) uses
-\code{Plot} internally, so individual plots may be rearranged. When saved to
-disk (e.g., via \code{type = 'png'}), then \code{Plot} will not be used and the single object
+When saved to disk (e.g., via \code{type = 'png'}), the single object
 that is the result of this \code{Plots} call will be saved to disk.
 This function requires at least 2 things: a plotting function and arguments passed
 to that function (which could include \code{data}, but commonly would simply be named
@@ -116,8 +115,6 @@ the data argument
 \note{
 \strong{This is still experimental and could change in the next release.}
 
-\code{Plots} now has experimental support for "just a \code{Plot} call", but with \code{types} specified.
-See examples.
 The devices to save on disk will have some different behaviours to the screen representation,
 since "wiping" an individual plot on a device doesn't exist for a file device.
 
@@ -169,12 +166,11 @@ the file(s) that is/are saved will be appended to the \code{outputs} slot of the
       .plotInitialTime = 1
     )
 
-    # Can also be used like quickPlot::Plot, but with control over output type
+    # Spatial objects are drawn with terra::plot, with control over output type
     r <- terra::rast(terra::ext(0,10,0,10),
                      vals = sample(1:3, size = 100, replace = TRUE))
     Plots(r, types = c("screen", "png"), filename = tempfile(),
-          deviceArgs = list(width = 700, height = 500),
-          usePlot = TRUE)
+          deviceArgs = list(width = 700, height = 500))
 
     # with ggplotify, Plots can also be used to plot/save
     # non-ggplot objects:

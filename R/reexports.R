@@ -12,8 +12,6 @@ utils::globalVariables(c(
   "  install.packages(c('future', 'future.callr'))"
 )
 
-.quickPlotEnv <- getFromNamespace(".quickPlotEnv", "quickPlot")
-
 ## TODO: why aren't these properly exported if intended for use?
 ## see <https://github.com/PredictiveEcology/Require/issues/105>
 ## and <https://github.com/PredictiveEcology/reproducible/issues/389>

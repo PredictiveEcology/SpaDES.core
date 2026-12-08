@@ -3,16 +3,14 @@ utils::globalVariables("str")
 baseClassesCanHandle <- c("pdf", "jpeg", "png", "tiff", "bmp")
 ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "bmp", "svg", "wmf")
 
-#' `Plot` wrapper intended for use in a SpaDES module
+#' Plotting wrapper intended for use in a SpaDES module
 #'
 #' This is a single function call that allows a user to change which format in which
 #' the plots will occur.
 #' Specifically, the two common formats would be to `"screen"` or to disk as an image file,
 #' such as `"png"`.
 #' *This has currently been tested with `ggplot2`, `RasterLayer`, and `tmap` objects.*
-#' The default (or change with e.g., `fn = "print", usePlot = FALSE`) uses
-#' `Plot` internally, so individual plots may be rearranged. When saved to
-#' disk (e.g., via `type = 'png'`), then `Plot` will not be used and the single object
+#' When saved to disk (e.g., via `type = 'png'`), the single object
 #' that is the result of this `Plots` call will be saved to disk.
 #' This function requires at least 2 things: a plotting function and arguments passed
 #' to that function (which could include `data`, but commonly would simply be named
@@ -21,8 +19,6 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #'
 #' @note **This is still experimental and could change in the next release.**
 #'
-#' `Plots` now has experimental support for "just a `Plot` call", but with `types` specified.
-#' See examples.
 #' The devices to save on disk will have some different behaviours to the screen representation,
 #' since "wiping" an individual plot on a device doesn't exist for a file device.
 #'
@@ -40,13 +36,14 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #' argument (e.g., `""` will omit all saving).
 #'
 #' @param data An (optional) arbitrary data object. If supplied, it will be passed as
-#'   the first argument to `Plot` function, and should contain all the data
+#'   the first argument to `fn`, and should contain all the data
 #'   required for the inner plotting. If passing a `RasterLayer`,
 #'   it may be a good idea to set `names(RasterLayer)` so that
 #'   multiple layers can be plotted without overlapping each other. When a custom `fn`
 #'   is used and all arguments for `fn` are supplied and named, then this can be omitted.
 #'   See examples.
-#' @param fn An arbitrary plotting function. If not provided, defaults to using `quickPlot::Plot`
+#' @param fn An arbitrary plotting function. If not provided, defaults to `terra::plot` for
+#'   spatial objects and `plot` otherwise.
 #' @param filename A name that will be the base for the files that will be saved, i.e,
 #'   do not supply the file extension, as this will be determined based on `types`.
 #'   If a user provides this as an absolute path, it will override the `path`
@@ -74,8 +71,8 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #'       `antialias`, which are dropped; any other argument it does not take is
 #'       dropped with a warning.
 #'
-#' @param usePlot Logical. If `TRUE`, the default, then the plot will occur
-#'   with `quickPlot::Plot`, so it will be arranged with previously existing plots.
+#' @param usePlot Deprecated and ignored, with a warning if `TRUE`. It used to send
+#'   screen output through `quickPlot::Plot`, which SpaDES.core no longer uses.
 #'
 #' @param useCache Logical or character vector. If `TRUE`, caching is enabled for
 #'   all non-screen output types. If a character vector, caching is enabled only
@@ -119,7 +116,6 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #' @include simList-accessors.R
 #' @importFrom grDevices dev.off dev.cur
 #' @importFrom qs2 qs_save
-#' @importFrom quickPlot clearPlot Plot
 #' @importFrom rlang as_label is_quosure
 #' @importFrom terra writeRaster
 #' @importFrom tools file_path_sans_ext
@@ -151,12 +147,11 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #'       .plotInitialTime = 1
 #'     )
 #'
-#'     # Can also be used like quickPlot::Plot, but with control over output type
+#'     # Spatial objects are drawn with terra::plot, with control over output type
 #'     r <- terra::rast(terra::ext(0,10,0,10),
 #'                      vals = sample(1:3, size = 100, replace = TRUE))
 #'     Plots(r, types = c("screen", "png"), filename = tempfile(),
-#'           deviceArgs = list(width = 700, height = 500),
-#'           usePlot = TRUE)
+#'           deviceArgs = list(width = 700, height = 500))
 #'
 #'     # with ggplotify, Plots can also be used to plot/save
 #'     # non-ggplot objects:
@@ -300,17 +295,17 @@ Plots <- function(data, fn, filename,
     if (is.call(data))
       data <- eval(data, envir)
   }
-  if (missing(fn)) {
-    if (isTRUE(usePlot)) {
-      fn <- Plot
-    } else {
-      if (inherits(data, c("SpatRaster", "SpatVector", "sf", "Raster", "sp")))
-        fn <- terra::plot
-      else
-        fn <- plot
-    }
+  if (isTRUE(usePlot)) {
+    warning("Plots(usePlot = TRUE) and options(spades.PlotsUsePlot = TRUE) are deprecated and ",
+            "ignored: SpaDES.core no longer uses quickPlot.",
+            call. = FALSE)
   }
-  fnIsPlot <- identical(fn, Plot) # || identical(fn, plot) || identical(fn, terra::plot)
+  if (missing(fn)) {
+    if (inherits(data, c("SpatRaster", "SpatVector", "sf", "Raster", "sp")))
+      fn <- terra::plot
+    else
+      fn <- plot
+  }
 
   if (needSaveRaw) {
     if (is(data, "Raster") || is(data, "SpatRaster")) {
@@ -329,7 +324,7 @@ Plots <- function(data, fn, filename,
   }
 
   if (needSave) {
-    if (fnIsPlot || ( !is(gg, "gg") && !is(data, "gg")) ) {
+    if (( !is(gg, "gg") && !is(data, "gg")) ) {
       for (bsf in intersect(baseClassesCanHandle, types)) {
         filenamesForSave[[bsf]] <- .figureFilename(filenameStart, bsf)
         funsUsed[[bsf]] <- .figureDevice(bsf)$name
@@ -354,101 +349,29 @@ Plots <- function(data, fn, filename,
   }
 
   if (needNewPlot) {
-    if (fnIsPlot) {
-      ## make dummies
-      gg <- 1
-      objNamePassedToData1 <- substitute(data)
-      origEnv <- parent.frame()
-      objNamePassedToData <- evalAttempt(objNamePassedToData1, origEnv)
-      if (!is.character(objNamePassedToData)) {
-        objNamePassedToData <- deparse1(objNamePassedToData)
-      }
-
-      ## Try to see if the object is in the parent.frame(). If it isn't, default back to here.
-      if (!objNamePassedToData %in% ls(origEnv))
-        origEnv <- environment()
-      if (!(is(data, "list") && length(names(data)) == length(data))) {
-        ggListToScreen <- list(data)
-        names(ggListToScreen) <- objNamePassedToData
+    if ( (needScreen || needSave) ) {
+      if (missing(data) || is.null(data)) {
+        gg <- fn(...)
       } else {
-        ggListToScreen <- data
-      }
-    } else {
-      if ( (needScreen || needSave) ) {
-        if (missing(data) || is.null(data)) {
-          gg <- fn(...)
+        gg <- NULL
+        if (is(data, "ggplot")) {
+          gg <- data
         } else {
-          gg <- NULL
-          if (is(data, "ggplot")) {
-            gg <- data
-          } else {
-            # don't plot or terra::plot if needScreen is FALSE
-            if ( (!(identical(plot, fn) || identical(terra::plot, fn)) ) || needScreen)
-              gg <- fn(data, ...) # This will plot to screen if it is base::plot or terra::plot
-          }
-        }
-
-        if (!is(gg, ".quickPlot")) {
-          ggListToScreen <- setNames(list(gg), "gg")
-          if (!is.null(gg$labels$title) && needScreen) {
-            ggListToScreen <- setNames(ggListToScreen,
-                                       format(paste(gg$labels$title, collapse = " ")))
-            ggListToScreen[[1]]$labels$title <- NULL
-          }
+          # don't plot or terra::plot if needScreen is FALSE
+          if ( (!(identical(plot, fn) || identical(terra::plot, fn)) ) || needScreen)
+            gg <- fn(data, ...) # This will plot to screen if it is base::plot or terra::plot
         }
       }
     }
 
     if (needScreen) {
-      if (fnIsPlot) {
-        if (is.list(data)) {# || is(data, "RasterStack") || is(data, "RasterBrick") ||
-          #    (is(data, "SpatRaster") || is(data, "SpatVector")) && nlayers2(data) > 1)
-          #  {
-          dataListToScreen <- data
-        } else {
-          dataListToScreen <- list(data)
-        }
-        if (is(data, "ggplot")) {
-          dataListToScreen <- setNames(list(data), "gg")
-          if (!is.null(data$labels$title) && needScreen) {
-            dataListToScreen <- setNames(dataListToScreen, data$labels$title)
-            dataListToScreen[[1]]$labels$title <- NULL
-          }
-        } else {
-          if (!is.null(objNamePassedToData)) {
-            dataListToScreen <- setNames(dataListToScreen, objNamePassedToData)
-          } else {
-            if (!is.null(names(data))) {
-              dataListToScreen <- setNames(dataListToScreen, names(data))
-            } else {
-              dataListToScreen <- setNames(dataListToScreen, "data")
-            }
-          }
-        }
-
-        ## Necessary for inheritance -- pass the environment with correct inheritance
-        if (!is.null(simIsIn)) {
-          newEnv <- new.env(parent = simIsIn)
-        } else {
-          newEnv <- environment()
-        }
-        newEnv$dataListToScreen <- dataListToScreen
-        gg <- fn(dataListToScreen, ..., env = newEnv)
-
-      } else {
-        if (is(gg, "gg"))
-          if (!requireNamespace("ggplot2")) stop("Please install ggplot2")
-        if (usePlot) {
-          names(ggListToScreen) <- gsub(names(ggListToScreen), pattern = " |(\\\n)|[[:punct:]]", replacement = "_")
-          Plot(ggListToScreen, addTo = gg$labels$title)
-        } else {
-          ## only an object that draws when printed (ggplot, patchwork, lattice, a recorded plot); a
-          ## base-graphics fn has already drawn, and printing what it returns (e.g. its data, invisibly)
-          ## dumped that to the console
-          if (inherits(gg, c("gg", "ggplot", "trellis", "recordedplot")) && !is(gg, ".quickPlot")) {
-            print(gg)
-          }
-        }
+      if (is(gg, "gg"))
+        if (!requireNamespace("ggplot2")) stop("Please install ggplot2")
+      ## only an object that draws when printed (ggplot, patchwork, lattice, a recorded plot); a
+      ## base-graphics fn has already drawn, and printing what it returns (e.g. its data, invisibly)
+      ## dumped that to the console
+      if (inherits(gg, c("gg", "ggplot", "trellis", "recordedplot"))) {
+        print(gg)
       }
     }
   }
@@ -467,7 +390,7 @@ Plots <- function(data, fn, filename,
       needSave <- TRUE
     }
   }
-  isBaseFormat <- fnIsPlot || (!is(gg, "gg") && !is(data, "gg"))
+  isBaseFormat <- (!is(gg, "gg") && !is(data, "gg"))
   failedFiles <- character(0)
   if (needSave && needNewPlot) {
     if (isBaseFormat) {
@@ -477,7 +400,6 @@ Plots <- function(data, fn, filename,
 
         # the plot saving ###
         do.call(dev$fun, modifyList2(list(theFilename), .deviceArgsFor(dev$fun, deviceArgs)))
-        if (isTRUE(fnIsPlot)) clearPlot()
         if (missing(data) || is.null(data)) {
           plotted <- fn(...)
         } else {
@@ -626,29 +548,6 @@ anyPlotting <- function(.plots) {
   args[c("type", "antialias")] <- NULL
   args
 }
-
-evalAttempt <- function(subs, envir) {
-  if (length(subs) > 2) {
-    subsOrig <- subs
-    out <- try(eval(subs[[3]], envir = envir), silent = TRUE)
-    if (is(out, "try-error"))
-      subs <- subsOrig
-    else
-      subs[[3]] <- out
-
-    if (is.call(subs[[2]])) {
-      out <- try(evalAttempt(subs[[2]], envir = envir), silent = TRUE)
-      if (!is(out, "try-error"))
-        subs[[2]] <- out
-
-    }
-    if (is(out, "try-error"))
-      subs <- subsOrig
-  }
-  subs
-}
-
-
 
 useCacheNeedNewPlot <- function(filenamesForSave, envir = parent.frame(), ...) {
   argNames <- formalArgs(Plots)

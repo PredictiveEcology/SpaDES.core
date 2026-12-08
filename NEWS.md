@@ -4,6 +4,7 @@
 
 * SpaDES.core now needs R >= 4.4 (was 4.3), the oldest R version its checks run on (#511).
 * `Require` now needs to be at least version 2.0.0 (was 1.0.1).
+* `quickPlot` is no longer a dependency. `library(SpaDES.core)` no longer attaches it, so a module or script that calls `Plot()` or `clearPlot()` must list `quickPlot` in its `reqdPkgs` or load it itself. The `Plot()` and `.parseElems()` methods for `simList` are removed. `Plots(usePlot = TRUE)` and `options(spades.PlotsUsePlot = TRUE)` are deprecated and ignored, with a warning; `Plots()` draws spatial objects with `terra::plot()`. `moduleDiagram()` and `moduleGraph()` draw with `plot()` (`title` becomes `main`). `getMapPath()` now copies sample maps shipped with SpaDES.core.
 
 ## New features
 

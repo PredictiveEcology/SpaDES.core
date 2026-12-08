@@ -343,7 +343,7 @@ mySim <- simInit(
 outSim <- spades(mySim)
 
 # A little more complicated with inputs and outputs
-mapPath <- system.file("maps", package = "quickPlot")
+mapPath <- getMapPath(tempdir())
 mySim <- simInit(
   times = list(start = 0.0, end = 2.0, timeunit = "year"),
   params = list(
