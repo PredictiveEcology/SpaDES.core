@@ -21,7 +21,7 @@ will be used for plotting. If \code{TRUE}, duplicated rows
 so that only a single arrow is drawn connecting the modules.
 Default is \code{FALSE}.}
 
-\item{...}{Arguments passed to \code{Plot}}
+\item{...}{Arguments passed to \code{plot()}; \code{title} is used as \code{main}.}
 }
 \value{
 A list with 2 elements, an \link[igraph:igraph]{igraph::igraph} object and an \code{igraph} communities object.
