@@ -155,61 +155,17 @@ test_that("Plots function 2", {
   )
 })
 
-test_that("Plots function 3 - use as Plot", {
-  skip_on_cran()
-    testInit("terra", opts = list(spades.PlotsUsePlot = TRUE))
-    # quickPlot::Plot (and Plots(types = "screen") routed through it via
-    # spades.PlotsUsePlot = TRUE) opens an interactive screen device. On a
-    # headless machine (CI, logged runs) there is none, so open an offscreen
-    # png device first: quickPlot's dev() reuses an existing device rather than
-    # calling dev.new(), so the screen path runs without a display. (Previously
-    # this whole test was skipped on CI for want of a device.)
-    grDevices::png(withr::local_tempfile(fileext = ".png"))
-    withr::defer(grDevices::dev.off())
-    packages <- c("raster", "terra")
-    functions <- cbind(c("raster", "extent", "stack", "nlayers"),
-                       c("rast", "ext", "rast", "nlyr"))
-    if (!requireNamespace("raster", quietly = TRUE)) {
-      functions <- functions[, 2, drop = FALSE]
-      packages <- packages[2]
-    }
-    for (i in seq(packages)) {
-      read <- getFromNamespace(functions[1, i], ns = packages[i])
-      ext <- getFromNamespace(functions[2, i], ns = packages[i])
-      if (packages[i] %in% "raster") {
-        stk <- getFromNamespace(functions[3, i], ns = packages[i])
-      } else {
-        stk <- c
-      }
-      nlyr <- getFromNamespace(functions[4, i], ns = packages[i])
+test_that("Plots: usePlot = TRUE is deprecated, warns and falls back to terra::plot", {
+  testInit("terra")
+  grDevices::png(withr::local_tempfile(fileext = ".png"))
+  withr::defer(grDevices::dev.off())
+  ras <- terra::rast(terra::ext(0, 10, 0, 10), vals = runif(100, 0, 1), res = 1)
 
-
-      ras <- read(ext(0, 10, 0, 10), vals = runif(100, 0, 1), res = 1)
-      stk1 <- stk(ras, lyr2 = ras)
-      stk2 <- stk(ras, lyr2 = ras)
-
-      clearPlot()
-      expect_no_error(Plots(data = stk1, types = "screen"))
-      stk1[1:10] <- 0.5
-      stk1 <- stk(stk1)
-      expect_no_error(Plots(data = stk1, types = "screen")) # should show both plots with top row at 0.5
-      stk1[[1]][1:10] <- 0.25
-      stk1 <- stk(stk1)
-      expect_no_error(Plot(stk1)) # should show first row on left plot only as lower -- 0.25
-
-      expect_no_error(Plots(data = stk2, types = "screen")) # should add 2 plots, with original data, not updated
-      stk2[[2]][1:10] <- 0.25
-      stk2 <- stk(stk2)
-      expect_no_error(Plots(data = stk2, types = "screen")) # should add 2 plots, with original data, not updated
-      stk2[[2]][11:20] <- 0.6
-      stk2 <- stk(stk2)
-      expect_no_error(Plot(stk2)) # should show first row on left plot only as lower -- 0.25
-
-      clearPlot()
-      # should show plots as a using terra::plot
-      expect_no_error(Plots(data = stk1, types = "screen", usePlot = FALSE, fn = terra::plot))
-    }
-  # }
+  expect_warning(Plots(data = ras, types = "screen", usePlot = TRUE), "deprecated")
+  withr::local_options(spades.PlotsUsePlot = TRUE)
+  expect_warning(Plots(data = ras, types = "screen"), "deprecated")
+  withr::local_options(spades.PlotsUsePlot = FALSE)
+  expect_no_warning(Plots(data = ras, types = "screen"))
 })
 
 test_that("Plots - modern wrapper (usePlot = FALSE) screen path + dispatch", {
@@ -715,4 +671,19 @@ test_that("Plots(useCache = TRUE, .cacheExtra = ) skips `data` on a hit and stil
   s4 <- run()
   expect_identical(getOption("plotsTestBuilds"), 3L)
   expect_true(file.exists(png))
+})
+
+test_that("Plot(sim) draws the spatial objects in a simList; other objects are passed on", {
+  withr::local_options(spades.moduleCodeChecks = FALSE)
+  sim <- suppressMessages(simInit())
+  sim$r <- terra::rast(matrix(1:100, 10))
+  sim$v <- terra::as.polygons(terra::ext(2, 6, 2, 6))
+  sim$notSpatial <- 1:3
+  f <- withr::local_tempfile(fileext = ".png")
+  grDevices::png(f)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  expect_identical(Plot(sim), c("r", "v"))
+  sim2 <- suppressMessages(simInit())
+  expect_identical(Plot(sim2), character())
+  expect_no_error(Plot(sim$r)) # quickPlot::Plot() if installed, else terra::plot()
 })

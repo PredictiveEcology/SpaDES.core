@@ -28,7 +28,6 @@ Authors@R: c(
   )
 Depends:
     R (>= 4.4),
-    quickPlot (>= 1.0.2),
     reproducible (>= 3.2.1.9062)
 Imports:
     cli,
@@ -71,6 +70,7 @@ Suggests:
     magrittr,
     pkgload,
     png,
+    quickPlot,
     RColorBrewer (>= 1.1-2),
     ragg,
     raster (>= 2.5-8),
@@ -154,7 +154,6 @@ Collate:
     'options.R'
     'paths.R'
     'plotting-diagrams.R'
-    'plotting.R'
     'progress.R'
     'project-template.R'
     'reexports.R'

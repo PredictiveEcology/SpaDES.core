@@ -234,10 +234,8 @@ See the caching vignette: \code{vignette("iii-cache", package = "SpaDES.core")}.
 \section{8 Plotting}{
 
 
-Plotting goes through \code{quickPlot::Plot()}, which is optimised for fast
-redraws within a simulation. SpaDES.core adds the \code{\link[=Plots]{Plots()}} wrapper that
-lets a module choose at runtime whether to render to screen, a PNG file,
-or no output at all.
+SpaDES.core provides the \code{\link[=Plots]{Plots()}} wrapper, which lets a module choose at
+runtime whether to render to screen, a PNG file, or no output at all.
 
 \tabular{ll}{
 \code{\link[=Plots]{Plots()}} \tab Module-friendly wrapper for any plotting function.\cr
