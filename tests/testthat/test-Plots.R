@@ -672,3 +672,18 @@ test_that("Plots(useCache = TRUE, .cacheExtra = ) skips `data` on a hit and stil
   expect_identical(getOption("plotsTestBuilds"), 3L)
   expect_true(file.exists(png))
 })
+
+test_that("Plot(sim) draws the spatial objects in a simList; other objects are passed on", {
+  withr::local_options(spades.moduleCodeChecks = FALSE)
+  sim <- suppressMessages(simInit())
+  sim$r <- terra::rast(matrix(1:100, 10))
+  sim$v <- terra::as.polygons(terra::ext(2, 6, 2, 6))
+  sim$notSpatial <- 1:3
+  f <- withr::local_tempfile(fileext = ".png")
+  grDevices::png(f)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  expect_identical(Plot(sim), c("r", "v"))
+  sim2 <- suppressMessages(simInit())
+  expect_identical(Plot(sim2), character())
+  expect_no_error(Plot(sim$r)) # quickPlot::Plot() if installed, else terra::plot()
+})

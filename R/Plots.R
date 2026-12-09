@@ -826,3 +826,44 @@ strip_ggplot_metadata <- canonicalize_ggplot <- function(
   out <- sort_list_recursive(out)
   out
 }
+
+#' Plot the spatial objects in a `simList`
+#'
+#' `Plot(sim)` draws every spatial object in `sim` (rasters and vectors, as `terra`, `Raster*`,
+#' `sf` or `sp` objects) with [terra::plot()], one panel per object, titled with its name.
+#' For any other object, `Plot()` passes the call on to `quickPlot::Plot()` if quickPlot is
+#' installed, otherwise to [terra::plot()], so code written for `quickPlot::Plot()` keeps
+#' working when SpaDES.core is attached after quickPlot. For more control, see [Plots()].
+#'
+#' @param x A `simList`, or any object `quickPlot::Plot()` or `terra::plot()` can draw.
+#' @param ... For a `simList`, passed to [terra::plot()]; otherwise, passed on with `x`.
+#'
+#' @return For a `simList`, invisibly, the names of the objects drawn. Otherwise, what
+#'   `quickPlot::Plot()` or `terra::plot()` returns.
+#' @export
+#' @seealso [Plots()]
+#' @examples
+#' sim <- simInit()
+#' sim$r <- terra::rast(matrix(1:100, 10))
+#' sim$v <- terra::as.polygons(terra::ext(2, 6, 2, 6))
+#' Plot(sim)
+Plot <- function(x, ...) {
+  if (!is(x, "simList")) {
+    mc <- match.call()
+    mc[[1]] <- if (requireNamespace("quickPlot", quietly = TRUE)) quote(quickPlot::Plot) else
+      quote(terra::plot)
+    return(eval(mc, parent.frame()))
+  }
+  objs <- mget(ls(envir(x)), envir = envir(x))
+  objs <- Filter(reproducible::.isSpatialAny, objs)
+  if (!length(objs)) return(invisible(character()))
+  op <- graphics::par(mfrow = grDevices::n2mfrow(length(objs)))
+  on.exit(graphics::par(op), add = TRUE)
+  for (nm in names(objs)) {
+    ob <- objs[[nm]]
+    if (!inherits(ob, c("SpatRaster", "SpatVector"))) # Raster*, sf, sp; rast() of a SpatRaster drops its values
+      ob <- if (reproducible::.isGridded(ob)) terra::rast(ob) else terra::vect(ob)
+    terra::plot(ob, main = nm, ...)
+  }
+  invisible(names(objs))
+}
