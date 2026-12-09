@@ -31,7 +31,7 @@ test_that("a module calling Plot() without quickPlot in reqdPkgs gets it added, 
   .pkgEnv$quickPlotUndeclaredWarned <- NULL
   f <- writeShimModule(dir, "usesPlot", "terra",
                        c("  # Plot(sim$commented) does not count", "  Plot(sim$map)", "  clearPlot()"))
-  expect_warning(out <- reqd(f), "uses clearPlot, Plot from quickPlot")
+  expect_warning(out <- reqd(f), "uses Plot, clearPlot from quickPlot")
   expect_true("quickPlot" %in% out)
   expect_no_warning(out2 <- reqd(f)) # once per module per session
   expect_true("quickPlot" %in% out2)

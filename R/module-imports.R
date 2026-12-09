@@ -140,5 +140,5 @@
     for (i in seq_along(e)) if (is.call(e[[i]])) walk(e[[i]])
   }
   for (e in exprs) walk(e)
-  sort(unique(setdiff(called, defined)))
+  sort(unique(setdiff(called, defined)), method = "radix") # same order in every locale
 }
