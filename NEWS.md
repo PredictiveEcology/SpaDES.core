@@ -2,7 +2,7 @@
 
 ## Dependency changes
 
-* SpaDES.core now needs R >= 4.4 (was 4.3), the oldest R version its checks run on (#511).
+* SpaDES.core needs R >= 4.3, as before; a check on R 4.3 now runs on every change. The code used base R's `%||%`, which only exists from R 4.4, so the code checks, event flow and `Plots()` failed on R 4.3 with "could not find function \"%||%\"" (the released version too). It now imports `%||%` from rlang, which is the same function.
 * `Require` now needs to be at least version 2.0.0 (was 1.0.1).
 
 ## New features
