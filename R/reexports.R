@@ -11,6 +11,12 @@ utils::globalVariables(c(
   "To use 'spades.memoryUseInterval', packages 'future' and 'future.callr' must be installed:\n",
   "  install.packages(c('future', 'future.callr'))"
 )
+.message$quickPlotNotDeclared <- function(module, fns, filename) {
+  paste0("Module '", module, "' uses ", paste(fns, collapse = ", "),
+         " from quickPlot, but does not list \"quickPlot\" in its reqdPkgs. SpaDES.core no ",
+         "longer attaches quickPlot, so it is loaded for this module for now; add \"quickPlot\" ",
+         "to reqdPkgs in ", filename, ". This will stop working in a future version of SpaDES.core.")
+}
 
 ## TODO: why aren't these properly exported if intended for use?
 ## see <https://github.com/PredictiveEcology/Require/issues/105>

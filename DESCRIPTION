@@ -70,6 +70,7 @@ Suggests:
     magrittr,
     pkgload,
     png,
+    quickPlot,
     RColorBrewer (>= 1.1-2),
     ragg,
     raster (>= 2.5-8),
