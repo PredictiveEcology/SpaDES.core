@@ -1,7 +1,7 @@
 <!-- badges: start -->
 [![CRAN_Status_Badge](https://www.r-pkg.org/badges/version/SpaDES.core)](https://cran.r-project.org/package=SpaDES.core)
 [![Downloads](https://cranlogs.r-pkg.org/badges/grand-total/SpaDES.core)](https://cran.r-project.org/package=SpaDES.core)
-[![R build status](https://github.com/PredictiveEcology/SpaDES.core/workflows/R-CMD-check/badge.svg)](https://github.com/PredictiveEcology/SpaDES.core/actions)
+[![R build status](https://github.com/PredictiveEcology/SpaDES.core/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/PredictiveEcology/SpaDES.core/actions)
 <!-- badges: end -->
 
 <img align="right" width="80" pad="20" src="https://github.com/PredictiveEcology/SpaDES/raw/main/man/figures/SpaDES.png">
@@ -29,8 +29,8 @@ and tools for visualizing and understanding the within-project dependencies.
 
 ### Current stable release
 
-[![R build status](https://github.com/PredictiveEcology/SpaDES.core/workflows/R-CMD-check/badge.svg?branch=master)](https://github.com/PredictiveEcology/SpaDES.core/actions)
-[![Codecov test coverage](https://codecov.io/gh/PredictiveEcology/SpaDES.core/branch/master/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/SpaDES.core?branch=master)
+[![R build status](https://github.com/PredictiveEcology/SpaDES.core/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/PredictiveEcology/SpaDES.core/actions)
+[![Codecov test coverage](https://codecov.io/gh/PredictiveEcology/SpaDES.core/branch/main/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/SpaDES.core?branch=main)
 
 **Install from CRAN:**
 
@@ -48,7 +48,7 @@ install_github("PredictiveEcology/SpaDES.core", dependencies = TRUE) # master
 
 ### Development version (unstable)
 
-[![R build status](https://github.com/PredictiveEcology/SpaDES.core/workflows/R-CMD-check/badge.svg?branch=development)](https://github.com/PredictiveEcology/SpaDES.core/actions)
+[![R build status](https://github.com/PredictiveEcology/SpaDES.core/actions/workflows/R-CMD-check.yaml/badge.svg?branch=development)](https://github.com/PredictiveEcology/SpaDES.core/actions)
 [![codecov](https://codecov.io/gh/PredictiveEcology/SpaDES.core/branch/development/graph/badge.svg?token=uz2mzVq1vJ)](https://app.codecov.io/gh/PredictiveEcology/SpaDES.core)
 **Install from GitHub:**
 
