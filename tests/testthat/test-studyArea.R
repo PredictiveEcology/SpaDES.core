@@ -73,6 +73,9 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_identical(as.numeric(b), 5000)
   expect_identical(attr(b, "unknown"), c("infMod", "emptyMod", "naMod"))
   expect_warning(studyAreaBuffer("infMod", path = modPath), "infMod.*buffer is unknown")
+  expect_warning(studyAreaBuffer("emptyMod", path = modPath), "emptyMod.*buffer is unknown")
+  expect_silent(studyAreaBuffer("naMod", path = modPath))
+  expect_silent(studyAreaBuffer("dataMod", path = modPath))   # declares nothing
 
   ## children of the parent; one declares nothing: unknown, not 0
   expect_message(sa <- studyAreaFromReporting(sar, "grp", path = modPath),

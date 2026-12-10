@@ -83,9 +83,11 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
   structure(w$width, bufferFrom = w$from, unknown = w$unknown)
 }
 
-## A declared buffer: one non-negative number, else NA (unknown); a warning unless it is empty or NA
+## A declared buffer: one non-negative number, else NA (unknown); a warning unless it is NA, or
+## NULL (not declared). An empty value warns like -Inf: both are usually a data-driven default
+## that computed nothing.
 .studyAreaBufferValue <- function(b, module) {
-  if (!length(b) || (length(b) == 1 && is.na(b))) return(NA_real_)
+  if (is.null(b) || (length(b) == 1 && is.na(b))) return(NA_real_)
   if (!is.numeric(b) || length(b) != 1 || b < 0) {
     warning("Module ", module, ": `.studyAreaExpectsBuffer` must be one number of metres >= 0; its buffer is unknown",
             call. = FALSE)
