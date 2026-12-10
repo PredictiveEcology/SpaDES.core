@@ -53,35 +53,45 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   writeSAModule(modPath, "grp", childModules = 'c("vegMod", "dataMod")')
   sar <- saSquare()
 
+  # Test: buffers are 20000, 5000, and NA
+  ## Expect a 50 km square buffered by 20 km: 90 km wide, rounded corners
+  ## Message that NA buffer is considered invalid
   sa <- studyAreaFromReporting(sar, c("fireMod", "vegMod", "naMod"), path = modPath)
   expect_identical(attr(sa, "buffer"), 20000)
   expect_identical(attr(sa, "bufferFrom"), "fireMod")
   expect_true(inherits(sa, "SpatVector"))
-  ## a 50 km square buffered by 20 km: 90 km wide, rounded corners
   expect_equal(sum(terra::expanse(sa)), 50000^2 + 4 * 50000 * 20000 + pi * 20000^2, tolerance = 0.01)
 
+  # Test: buffers are 20000 and `sqrt(5e5 * 1e4)`
   sa <- suppressMessages(studyAreaFromReporting(sar, c("fireMod", "callMod"), path = modPath))
   expect_identical(attr(sa, "bufferFrom"), "callMod")
   expect_equal(attr(sa, "buffer"), sqrt(5e9))
 
+  # Test: buffers are 5000 and `c(1, 2)`
+  ## Expect warning due to invalid buffer with length > 1
   expect_warning(sa <- suppressMessages(studyAreaFromReporting(sar, c("vegMod", "badMod"), path = modPath)),
                  "badMod.*one number")
   expect_identical(attr(sa, "buffer"), 5000)
 
-  ## an invalid or empty declared value, or NA, is unknown, not 0
+  # Test: buffers are 5000, `max(numeric(0))`, absent, and NA
+  ## Expect that an invalid or empty declared value, or NA, is unknown, not 0
   b <- suppressWarnings(studyAreaBuffer(c("vegMod", "infMod", "emptyMod", "naMod"), path = modPath))
   expect_identical(as.numeric(b), 5000)
   expect_identical(attr(b, "unknown"), c("infMod", "emptyMod", "naMod"))
+
+  # Test: buffers are `max(numeric(0))`
+  ## Expect warning due to invalid buffer with length == 0
   expect_warning(studyAreaBuffer("infMod", path = modPath), "infMod.*buffer is unknown")
 
-  ## children of the parent; one declares nothing: unknown, not 0
+  # Test: buffers are taken from child modules with buffers of 5000 and absent
   expect_message(sa <- studyAreaFromReporting(sar, "grp", path = modPath),
                  "5,000 m buffer.*vegMod.*dataMod do not declare.*unknown")
   expect_identical(attr(sa, "buffer"), 5000)
   b <- studyAreaBuffer("grp", path = modPath)
   expect_identical(attr(b, "unknown"), "dataMod")
 
-  ## a module that leaves spatialExtent out of its metadata (moduleMetadata() gives list())
+  # Test: module has buffer of 3000 and leaves spatialExtent out of its metadata (moduleMetadata() gives list())
+  ## Expect buffer without clipping
   bareDir <- file.path(modPath, "bareMod"); dir.create(bareDir)
   writeLines('defineModule(sim, list(name = "bareMod", version = list(bareMod = "0.0.1"),
     parameters = bindrows(defineParameter(".studyAreaExpectsBuffer", "numeric", 3000, 0, NA, "")),
@@ -89,32 +99,45 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   sa <- suppressMessages(studyAreaFromReporting(sar, "bareMod", path = modPath))
   expect_identical(attr(sa, "buffer"), 3000)
 
-  ## studyAreaBuffer(): the value alone; modules found across several module paths
+  # Test: modules can be found across several module paths
   modPath2 <- file.path(tmpdir, "modules2")
   writeSAModule(modPath2, "otherMod", 7000)
   b <- studyAreaBuffer(c("vegMod", "otherMod"), path = c(modPath, modPath2))
   expect_equal(as.numeric(b), 7000)
   expect_identical(attr(b, "bufferFrom"), "otherMod")
+
+  # Test: expect error if module is not found
   expect_error(studyAreaBuffer("noSuchMod", path = modPath), "noSuchMod is not in")
 
-  ## a user's value, as simInit() merges it: module element, else .globals (declaring modules only)
+  # Test: buffers are 20000 and 5000; user overrides module's 5000 buffer with value of 30000
   expect_equal(as.numeric(studyAreaBuffer(c("fireMod", "vegMod"), path = modPath,
                                           params = list(vegMod = list(.studyAreaExpectsBuffer = 30000)))), 30000)
+
+  # Test: buffers are 20000 and 5000; user overrides all buffers with global parameter
   expect_equal(as.numeric(studyAreaBuffer(c("fireMod", "vegMod"), path = modPath,
                                           params = list(.globals = list(.studyAreaExpectsBuffer = 1000)))), 1000)
+
+  # Test: buffers are 20000 and absent; user overrides 20000 buffer with 8000; global buffer is set to 1000
+  ## Expect global parameter override for module with a buffer
+  ## Expect global parameter is not set for module without it
   b <- studyAreaBuffer(c("fireMod", "dataMod"), path = modPath,
                        params = list(.globals = list(.studyAreaExpectsBuffer = 1000),
                                      fireMod = list(.studyAreaExpectsBuffer = 8000)))
   expect_equal(as.numeric(b), 8000)
-  expect_identical(attr(b, "unknown"), "dataMod")   # .globals does not reach a module without it
+  expect_identical(attr(b, "unknown"), "dataMod")
+
+  # Test: buffers are 20000 and 5000; larger buffer of 20000 is manually set to 0
   sa <- suppressMessages(studyAreaFromReporting(sar, c("fireMod", "vegMod"), path = modPath,
                                                 params = list(fireMod = list(.studyAreaExpectsBuffer = 0))))
   expect_identical(attr(sa, "buffer"), 5000)
 
+  # Test: buffer is NA
+  ## Expect buffer of 0 with message that buffer is invalid
   sa <- studyAreaFromReporting(sar, c("naMod"), path = modPath)   # nothing needs a buffer
   expect_identical(attr(sa, "buffer"), 0)
   expect_equal(sum(terra::expanse(sa)), sum(terra::expanse(sar)))
 
+  # Test: if studyAreaReporting is an sf object, studyArea will return as an sf object
   skip_if_not_installed("sf")
   sa <- suppressMessages(studyAreaFromReporting(sf::st_as_sf(sar), "fireMod", path = modPath))
   expect_true(inherits(sa, "sf"))
