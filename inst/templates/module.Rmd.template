@@ -49,7 +49,7 @@ This is a template for module documentation, and should be changed to reflect yo
 ### Module inputs and parameters
 
 Describe input data required by the module and how to obtain it (e.g., directly from online sources or supplied by other modules)
-If `sourceURL` is specified, `downloadData("{{{name}}}", "..")` may be sufficient.
+Data with a `sourceURL` is downloaded by the module itself (e.g., with `reproducible::prepInputs()`) when `simInit()` runs `.inputObjects`.
 
 Table \@ref(tab:moduleInputs-{{{name2}}}) shows the full list of module inputs.
 

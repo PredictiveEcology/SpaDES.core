@@ -131,8 +131,8 @@ moduleDefaults <- list(
 #'                             The `sourceURL` gives the developer the opportunity
 #'                             to identify the source of a data file that can be used
 #'                             with the model. This URL will be
-#'                             used if the user calls `downloadData` (or
-#'                             `downloadModule(..., data = TRUE)`. If the raw data
+#'                             used if the user calls `downloadData` (deprecated) or
+#'                             `downloadModule(..., data = TRUE)` (deprecated). If the raw data
 #'                             must be modified, the developer can use create a
 #'                             function called `.inputObjects` in their module. That
 #'                             function will be run during the `simInit` call. The

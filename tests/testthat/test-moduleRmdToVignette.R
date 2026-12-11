@@ -20,6 +20,9 @@ test_that("moduleRmdToVignette() repoints the module path in R code only, and ke
   d <- file.path(tempdir(), paste0("rmdVig", .rndstr(len = 4)))
   on.exit(unlink(d, recursive = TRUE), add = TRUE)
   md <- writeTemplateRmd("modV", d)
+  ## prose that shows a call with "..", as advice to the reader
+  cat('\nIf `sourceURL` is specified, `downloadData("modV", "..")` may be sufficient.\n',
+      file = file.path(md, "modV.Rmd"), append = TRUE)
 
   out <- moduleRmdToVignette("modV", md)
   expect_identical(normalizePath(out), normalizePath(file.path(md, "vignettes", "modV.Rmd")))
@@ -32,8 +35,8 @@ test_that("moduleRmdToVignette() repoints the module path in R code only, and ke
   expect_length(grep("path = '../..')", vig, fixed = TRUE), 2)
   expect_length(grep('<- SpaDES.core::module[A-Za-z]+\\("modV", "\\.\\./\\.\\."\\)', vig), 4)
   expect_false(any(grepl('<- SpaDES.core::module[A-Za-z]+\\("modV", "\\.\\."\\)', vig)))
-  ## the template's prose shows the same call as advice to the reader; it is not
-  ## code, and keeps what it says
+  ## prose that shows the same call as advice to the reader is not code, and keeps
+  ## what it says
   expect_true(any(grepl('`downloadData("modV", "..")` may be sufficient', vig, fixed = TRUE)))
 
   ## header: pkgdown keeps bookdown's format, so \@ref(tab:...) still resolves

@@ -1068,7 +1068,7 @@ setReplaceMethod("progressType",
 #' i.e., objects  identified in the `inputObjects` element of `defineModule`.
 #' This is useful if there is something required before simulation to produce the module
 #' object dependencies, including such things as downloading default datasets, e.g.,
-#' `downloadData('LCC2005', modulePath(sim))`.
+#' `reproducible::prepInputs(url = ..., destinationPath = inputPath(sim))`.
 #' Nothing should be created here that does not create an named object in `inputObjects`.
 #' Any other initiation procedures should be put in the "init" `eventType` of the `doEvent` function.
 #' Note: the module developer can use `sim$.userSuppliedObjNames` inside the function to

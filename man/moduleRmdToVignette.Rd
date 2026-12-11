@@ -28,8 +28,8 @@ package rendition that \code{\link[=convertToPackage]{convertToPackage()}} makes
 authors line, and the \code{moduleInputs()}, \code{moduleParams()} and
 \code{moduleOutputs()} tables -- passes the module path as \code{".."}, relative
 to the \code{.Rmd}. From \verb{vignettes/} that is \code{"../.."}. Only R code (code
-chunks and inline \code{`r `} expressions) is rewritten: the template's
-prose also shows \code{".."}, as advice to the reader, and is left alone;
+chunks and inline \code{`r `} expressions) is rewritten: \code{".."} in
+prose, e.g. advice to the reader, is left alone;
 \item \strong{the output format.} The template renders with
 \code{bookdown::html_document2}, whose numbered table cross-references
 (\verb{\\@ref(tab:...)}) \pkg{pkgdown} would otherwise replace with its own

@@ -117,8 +117,8 @@ but does not do any loading of that object into the \code{simList}.
 The \code{sourceURL} gives the developer the opportunity
 to identify the source of a data file that can be used
 with the model. This URL will be
-used if the user calls \code{downloadData} (or
-\code{downloadModule(..., data = TRUE)}. If the raw data
+used if the user calls \code{downloadData} (deprecated) or
+\code{downloadModule(..., data = TRUE)} (deprecated). If the raw data
 must be modified, the developer can use create a
 function called \code{.inputObjects} in their module. That
 function will be run during the \code{simInit} call. The
