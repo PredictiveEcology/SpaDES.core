@@ -480,6 +480,7 @@ importFrom(reproducible,
   updateFilenameSlots
 )
 importFrom(rlang,
+  "%||%",
   as_label,
   env_binding_are_lazy,
   is_quosure

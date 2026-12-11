@@ -116,7 +116,7 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #' @include simList-accessors.R
 #' @importFrom grDevices dev.off dev.cur
 #' @importFrom qs2 qs_save
-#' @importFrom rlang as_label is_quosure
+#' @importFrom rlang as_label is_quosure %||%
 #' @importFrom terra writeRaster
 #' @importFrom tools file_path_sans_ext
 #'
