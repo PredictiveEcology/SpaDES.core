@@ -15,7 +15,10 @@ copyModule(from, to, path, ...)
 \arguments{
 \item{from}{The name of the module to copy.}
 
-\item{to}{The name of the copy.}
+\item{to}{The name of the copy. It replaces every whole-word \code{from} in the module's
+file names and in its \code{.R}, \code{.Rmd}, \code{.qmd}, \code{.md}, \code{.bib} and \code{.yaml} files,
+prose included: a module named with an ordinary word (e.g. \code{"fire"}) will
+have that word replaced in its documentation too, so check the copy.}
 
 \item{path}{The path to a local module directory. Defaults to the path set by
 the \code{spades.modulePath} option. See \code{\link[=setPaths]{setPaths()}}.}

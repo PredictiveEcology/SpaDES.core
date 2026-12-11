@@ -755,7 +755,10 @@ setMethod("openModules",
 #'
 #' @param from  The name of the module to copy.
 #'
-#' @param to    The name of the copy.
+#' @param to    The name of the copy. It replaces every whole-word `from` in the module's
+#'              file names and in its `.R`, `.Rmd`, `.qmd`, `.md`, `.bib` and `.yaml` files,
+#'              prose included: a module named with an ordinary word (e.g. `"fire"`) will
+#'              have that word replaced in its documentation too, so check the copy.
 #'
 #' @param path  The path to a local module directory. Defaults to the path set by
 #'              the `spades.modulePath` option. See [setPaths()].
