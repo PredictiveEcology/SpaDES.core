@@ -80,7 +80,7 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_identical(attr(b, "unknown"), c("infMod", "emptyMod", "naMod"))
 
   # Test: buffers are `max(numeric(0))`
-  ## Expect warning due to invalid buffer with length == 0
+  ## Expect warning due to invalid buffer with value <0
   expect_warning(studyAreaBuffer("infMod", path = modPath), "infMod.*buffer is unknown")
 
   # Test: buffers are taken from child modules with buffers of 5000 and absent
