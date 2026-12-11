@@ -8,7 +8,7 @@
 \usage{
 copyModule(from, to, path, ...)
 
-\S4method{copyModule}{character,character,character}(from, to, path, ...)
+\S4method{copyModule}{character,character,character}(from, to, path, data = FALSE, ...)
 
 \S4method{copyModule}{character,character,missing}(from, to, path, ...)
 }
@@ -21,12 +21,23 @@ copyModule(from, to, path, ...)
 the \code{spades.modulePath} option. See \code{\link[=setPaths]{setPaths()}}.}
 
 \item{...}{Additional arguments to \code{file.copy}, e.g., \code{overwrite = TRUE}.}
+
+\item{data}{Logical. Copy the files in the module's \verb{data/} folder? Default \code{FALSE}:
+only \code{data/CHECKSUMS.txt} and \code{data/.gitignore} are copied, and the copy
+gets its data the way the original does (e.g. \code{reproducible::prepInputs()}).}
 }
 \value{
 Invisible logical indicating success (\code{TRUE}) or failure (\code{FALSE}).
 }
 \description{
-Create a copy of an existing module
+Copies every file in the module's folder, except \code{.git}, and gives the copy the new
+name: files whose name contains the module's name are renamed (e.g. \verb{<from>.R},
+\verb{<from>.Rmd}, \verb{citations/references_<from>.bib}), and the module's name is replaced
+inside the \code{.R}, \code{.Rmd}, \code{.qmd}, \code{.md}, \code{.bib} and \code{.yaml} files outside \verb{data/}.
+Only whole names are replaced, where no letter or digit touches the name
+(\verb{doEvent.<from>} and \verb{<from>_eventFlow.png} are, \verb{<from>Extra} is not), so a module
+named with an ordinary word (e.g. \code{"fire"}) will also have that word replaced in
+prose: check the copy.
 }
 \author{
 Alex Chubaty
