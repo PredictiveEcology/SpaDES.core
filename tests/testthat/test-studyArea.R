@@ -118,8 +118,8 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
                                           params = list(.globals = list(.studyAreaExpectsBuffer = 1000)))), 1000)
 
   # Test: buffers are 20000 and absent; user overrides 20000 buffer with 8000; global buffer is set to 1000
-  ## Expect global parameter override for module with a buffer
-  ## Expect global parameter is not set for module without it
+  ## the user's value for fireMod (8000) beats the user's .globals (1000);
+  ## .globals doesn't reach dataMod, which doesn't declare the parameter.
   b <- studyAreaBuffer(c("fireMod", "dataMod"), path = modPath,
                        params = list(.globals = list(.studyAreaExpectsBuffer = 1000),
                                      fireMod = list(.studyAreaExpectsBuffer = 8000)))
