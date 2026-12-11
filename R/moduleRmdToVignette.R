@@ -10,8 +10,8 @@
 #'         authors line, and the `moduleInputs()`, `moduleParams()` and
 #'         `moduleOutputs()` tables -- passes the module path as `".."`, relative
 #'         to the `.Rmd`. From `vignettes/` that is `"../.."`. Only R code (code
-#'         chunks and inline `` `r ` `` expressions) is rewritten: the template's
-#'         prose also shows `".."`, as advice to the reader, and is left alone;
+#'         chunks and inline `` `r ` `` expressions) is rewritten: `".."` in
+#'         prose, e.g. advice to the reader, is left alone;
 #'   \item **the output format.** The template renders with
 #'         `bookdown::html_document2`, whose numbered table cross-references
 #'         (`\@ref(tab:...)`) \pkg{pkgdown} would otherwise replace with its own

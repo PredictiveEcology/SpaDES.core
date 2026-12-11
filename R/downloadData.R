@@ -142,6 +142,10 @@ remoteFileSize <- function(url) {
 ################################################################################
 #' Download module data
 #'
+#' Deprecated: a module should get its data in `.inputObjects` with
+#' [reproducible::prepInputs()], which [simInit()] runs. `downloadData` cannot know
+#' about data a module gets that way, so it cannot promise to get everything a module needs.
+#'
 #' Download external data for a module if not already present in the module
 #' directory, or if there is a checksum mismatch indicating that the file is not
 #' the correct one.
@@ -227,6 +231,17 @@ setGeneric(
     children = NULL,
     ...
   ) {
+    ## once per call, not again for each child module, nor inside downloadModule() (deprecated too)
+    if (!isTRUE(.pkgEnv$.inDownloadData) && !isTRUE(.pkgEnv$.inDownloadModule)) {
+      .Deprecated("reproducible::prepInputs", package = "SpaDES.core",
+                  msg = paste0("downloadData() is deprecated; a module should get its data in ",
+                               ".inputObjects with reproducible::prepInputs(), which simInit() runs. ",
+                               "downloadData() only gets files listed in the module's CHECKSUMS.txt."))
+    }
+    if (!isTRUE(.pkgEnv$.inDownloadData)) {
+      .pkgEnv$.inDownloadData <- TRUE
+      on.exit(.pkgEnv$.inDownloadData <- FALSE, add = TRUE)
+    }
     standardGeneric("downloadData")
   }
 )

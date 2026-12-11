@@ -282,11 +282,6 @@ test_that("newModule() writes no absolute paths into the generated module", {
   )
   expect_length(grep("path = '..')", rmd, fixed = TRUE), 2)
 
-  ## the prose advises the reader with the same relative path the code uses
-  expect_length(
-    grep(paste0('`downloadData("', moduleName, '", "..")`'), rmd, fixed = TRUE), 1
-  )
-
   ## the generated unit test resolves modulePath from tests/testthat/
   tmpl <- readLines(file.path(mpath, "tests", "testthat", "test-template.R"))
   expect_length(grep('modulePath = file.path("..", "..", "..")', tmpl, fixed = TRUE), 1)

@@ -641,6 +641,8 @@
 
 ## Deprecated
 
+* `downloadData()` is deprecated (#315). A module should get its data in `.inputObjects` with `reproducible::prepInputs()`, which `simInit()` runs; `downloadData()` only gets the files listed in the module's `CHECKSUMS.txt`, so it cannot promise to get everything a module needs. It still works, with one deprecation warning per call (none inside `downloadModule(..., data = TRUE)`, which warns itself). The module templates no longer suggest it.
+
 * `downloadModule()` is deprecated in favour of `SpaDES.project::getModule()`, which fetches a module from its own GitHub repository at a branch, a version tag or its latest release, with its child modules. `downloadModule()` reads `.zip` files from `PredictiveEcology/SpaDES-modules`, which holds a few older modules and has had no new module `.zip` files since 2022, so current modules (fireSense, LandR Biomass) could not be downloaded with it. It still works for those older modules, with one deprecation warning per call.
 
 ## Documentation
