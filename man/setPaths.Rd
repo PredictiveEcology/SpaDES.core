@@ -40,7 +40,8 @@ If not specified, defaults to \code{getOption("spades.outputPath")}.}
 
 \item{rasterPath}{The default local directory in which to save transient raster files.
 If not specified, defaults to
-\code{file.path(getOption("spades.scratchPath"), "raster")}.
+\code{file.path(scratchPath, "raster")}, i.e., under the \code{scratchPath}
+given in the same call, else \code{getOption("spades.scratchPath")}.
 \emph{Important note:} this location may not be cleaned up automatically,
 so be sure to monitor this directory and remove unnecessary temp files
 that may contribute to excessive disk usage.
@@ -54,7 +55,8 @@ that may contribute to excessive disk usage.}
 
 \item{terraPath}{The default local directory in which to save transient \code{terra} files.
 If not specified, defaults to
-\code{file.path(getOption("spades.scratchPath"), "terra")}.
+\code{file.path(scratchPath, "terra")}, i.e., under the \code{scratchPath}
+given in the same call, else \code{getOption("spades.scratchPath")}.
 \emph{Important note:} this location may not be cleaned up automatically,
 so be sure to monitor this directory and remove unnecessary temp files
 that may contribute to excessive disk usage.}

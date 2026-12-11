@@ -231,6 +231,8 @@
 
 ## Bug fixes
 
+* `setPaths(scratchPath = X)` (and so `simInit(paths = list(scratchPath = X))`) now puts the default `terraPath` and `rasterPath` under `X`. They were built from the scratch path in place before the call, so terra kept writing its temporary files to the old location (by default `tempdir()/SpaDES/scratch/terra`) and `X/terra` stayed empty. An explicit `terraPath` or `rasterPath` is used as given.
+
 * `moduleRmdToVignette()` copies `.bib` files kept beside the module's `.Rmd` into `vignettes/`, as well as the `citations/` and `figures/` folders. A module whose header names a root-level bibliography (the MPB modules use `bibliography.bib`) failed to build its pkgdown site with "File bibliography.bib not found in resource path".
 
 * `simInit()` no longer fails with "argument 1 is not a vector" (or "names(x) must be a character vector") when an object a module expects comes through `inputs` rather than `objects`, and that module's `.inputObjects` runs. `objects` was subset by every user-supplied name, including those from `inputs`.
