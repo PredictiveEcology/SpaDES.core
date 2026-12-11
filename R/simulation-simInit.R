@@ -141,6 +141,9 @@ utils::globalVariables(c(".", "Package", "hasVersionSpec"))
 #'                passed into the `simList` (more reliable).
 #'                These objects will be accessible
 #'                from the `simList` as a normal list, e.g,. `mySim$obj`.
+#'                One name is special: `sourceURL = list(<objectName> = "https://...")`
+#'                is not an object, but replaces the `sourceURL` in the `expectsInput()`
+#'                of every module that expects that object (see [extractURL()]).
 #'
 #' @param paths  An optional named list with up to 4 named elements,
 #' `modulePath`, `inputPath`, `outputPath`, and `cachePath`.
@@ -497,6 +500,11 @@ setMethod(
       }
     }
 
+    ## objects = list(sourceURL = list(<objectName> = <url>)): new sourceURLs for the modules'
+    ## expectsInput() metadata, not an object (#239); applied once the modules are parsed
+    userSourceURLs <- .userSourceURLs(objects)
+    if (!is.null(userSourceURLs)) objects[["sourceURL"]] <- NULL
+
     objNames <- names(objects)
     if (length(objNames) != length(objects)) {
       stop(
@@ -777,6 +785,9 @@ setMethod(
         tmp[[x]] <<- suppressWarnings(modifyList2(sim@params[[x]], params[[x]]))
       })
       sim@params <- tmp
+
+      ## the user's sourceURLs replace the modules' own, before any .inputObjects runs
+      sim <- .applyUserSourceURLs(sim, userSourceURLs)
 
       ## check user-supplied load order & init dependencies
       sim@.xData$._ranInitDuringSimInit <- character()
@@ -2734,3 +2745,33 @@ classOptionsForCache <- function(events = FALSE, paramsWoKnowns, dependsSlots, m
   out
 }
 
+
+## `objects[["sourceURL"]]`, when it is a set of new sourceURLs rather than an object: a named
+## list or character vector of single strings, named by objectName (#239)
+.userSourceURLs <- function(objects) {
+  u <- if (is.list(objects)) objects[["sourceURL"]]
+  ok <- !is.null(u) && length(u) && !is.null(names(u)) && all(nzchar(names(u))) &&
+    all(vapply(u, function(x) is.character(x) && length(x) == 1, logical(1)))
+  if (ok) unlist(u) else NULL
+}
+
+## Write the user's sourceURLs into the expectsInput() metadata of every module that expects
+## each object, so extractURL(), moduleInputs() and the cache keys all see them
+.applyUserSourceURLs <- function(sim, urls) {
+  if (is.null(urls)) return(sim)
+  used <- character()
+  for (m in names(sim@depends@dependencies)) {
+    io <- sim@depends@dependencies[[m]]@inputObjects
+    wh <- match(io[["objectName"]], names(urls), nomatch = 0)
+    if (any(wh > 0)) {
+      io[["sourceURL"]][wh > 0] <- unname(urls[wh])
+      sim@depends@dependencies[[m]]@inputObjects <- io
+      used <- c(used, names(urls)[wh])
+    }
+  }
+  unused <- setdiff(names(urls), used)
+  if (length(unused))
+    warning("sourceURL given for ", paste(unused, collapse = ", "),
+            ", which no module expects (expectsInput()); ignored.", call. = FALSE)
+  sim
+}

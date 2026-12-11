@@ -4,6 +4,11 @@ utils::globalVariables(c("expectedFile", "result"))
 #'
 #' This will get the `sourceURL` for the object named.
 #'
+#' A user can give a module a different `sourceURL` without editing it:
+#' `simInit(objects = list(sourceURL = list(<objectName> = "https://...")))` replaces the
+#' `sourceURL` in the `expectsInput()` of every module that expects that object, and
+#' `extractURL()` returns it.
+#'
 #' @param objectName A character string of the object name in the metadata.
 #' @param sim A `simList` object from which to extract the `sourceURL`
 #' @param module An optional character string of the module name whose metadata is
@@ -55,9 +60,12 @@ setMethod(
       module <- currentModule(sim)
     }
 
-    io <- .parseModulePartial(sim, modules = list(module), defineModuleElement = "inputObjects")
-    wh <- io[[module]][["objectName"]] == objectName
-    io[[module]][wh, ]$sourceURL
+    ## the parsed metadata, which holds any sourceURL the user gave simInit() (#239)
+    io <- sim@depends@dependencies[[module]]@inputObjects
+    if (is.null(io))
+      io <- .parseModulePartial(sim, modules = list(module), defineModuleElement = "inputObjects")[[module]]
+    wh <- io[["objectName"]] == objectName
+    io[wh, ]$sourceURL
   }
 )
 

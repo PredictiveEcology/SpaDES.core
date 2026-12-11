@@ -27,6 +27,12 @@ The url.
 \description{
 This will get the \code{sourceURL} for the object named.
 }
+\details{
+A user can give a module a different \code{sourceURL} without editing it:
+\verb{simInit(objects = list(sourceURL = list(<objectName> = "https://...")))} replaces the
+\code{sourceURL} in the \code{expectsInput()} of every module that expects that object, and
+\code{extractURL()} returns it.
+}
 \author{
 Eliot McIntire
 }
