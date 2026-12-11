@@ -212,6 +212,9 @@
 
 ## Minor improvements
 
+* `citation("SpaDES.core")` now gives the PERFICT paper (McIntire et al. 2022, Ecology Letters)
+  and the package itself (#487).
+
 * A cacheChaining jump's message now lists the events it skipped, numbered in the order they
   would have run, each with its cache ID (`.chainJumpPrepare()`), so a reader can see what
   was recovered instead of just the count.
