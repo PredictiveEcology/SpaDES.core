@@ -221,6 +221,8 @@
 
 ## Changes
 
+* `copyModule()` now makes a working copy under the new name (#194). It copies every file in the module except `.git` (before, only the top folder, `data/` and `tests/`, so a module's `R/` folder was left behind), renames files that contain the module's name, and replaces the name inside the module's `.R`, `.Rmd`, `.qmd`, `.md`, `.bib` and `.yaml` files (before, `defineModule()`'s `name`, `doEvent.<name>` and the rest still named the original). It no longer copies the module's data, only `data/CHECKSUMS.txt` and `data/.gitignore`; `data = TRUE` copies it all.
+
 * The cacheChaining jump message now says what happened: "Using cacheChaining: restored 2 events from
   the cache (NRV_summary init, Biomass_summary init); continuing with the next scheduled event".
   It lists every restored event, including the one the jump lands on; the old text ("skipping ahead
