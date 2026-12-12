@@ -70,10 +70,14 @@ moduleDefaults <- list(
 #'                        The module developer should update manually this with each change
 #'                        that is made to the module. See <https://semver.org/>
 #'                        for a widely accepted standard for version numbering.\cr
-#'    `spatialExtent` \tab The spatial extent of the module supplied via
-#'                              `terra::ext`. This is currently unimplemented.
-#'                              Once implemented, this should define what spatial region this
-#'                              module is scientifically reasonable to be used in.\cr
+#'    `spatialExtent` \tab A hard limit: where the module's code and science are valid,
+#'                              whatever data it is given. Not where its default data come
+#'                              from: a module whose defaults are Canadian, but which runs
+#'                              on any data supplied, leaves it unset. One or more ISO3
+#'                              country codes, e.g. `"CAN"`, or a `terra::ext()` in longitude
+#'                              and latitude. The default `terra::ext(rep(0, 4))` means
+#'                              anywhere. [simInit()] and [studyAreaFromReporting()]
+#'                              clip a `studyArea` they build from `studyAreaReporting` to it.\cr
 #'    `timeframe` \tab Vector (length 2) of `POSIXt` dates specifying the temporal extent
 #'                          of the module. Currently unimplemented.
 #'                          Once implemented, this should define what time frame this
@@ -243,8 +247,8 @@ setMethod(
     ## so `new(".moduleDeps")` fell back to the class prototype -- a `SpatExtent` created at
     ## package *build* time, whose external pointer is dead once the package is loaded
     ## (terra >= 1.9-34 errors "external pointer is not valid"). Always keep a live extent.
-    x$spatialExtent <- if (isExtents(x$spatialExtent)) {
-      x$spatialExtent
+    x$spatialExtent <- if (isExtents(x$spatialExtent) || is.character(x$spatialExtent)) {
+      x$spatialExtent ## a character is country codes (?studyAreaFromReporting)
     } else if (is.null(x$spatialExtent) || all(is.na(x$spatialExtent))) {
       eval(moduleDefaults$extent) ## a `quote()`; must be eval'ed to give a `SpatExtent`
     } else {

@@ -778,6 +778,16 @@ setMethod(
       })
       sim@params <- tmp
 
+      ## studyArea from studyAreaReporting (?studyAreaFromReporting): parameters are merged here, and
+      ## no .inputObjects or early init has run yet, so every module sees the same studyArea
+      objects <- .studyAreaInSimInit(sim, objects)
+      sim@.xData[["._studyAreaMessage"]] <- attr(objects, "studyAreaMessage")
+      attr(objects, "studyAreaMessage") <- NULL
+      if (!"studyArea" %in% objNames && !is.null(objects[["studyArea"]])) {
+        objNames <- names(objects)
+        sim$.userSuppliedObjNames <- unique(c(sim$.userSuppliedObjNames, "studyArea"))
+      }
+
       ## check user-supplied load order & init dependencies
       sim@.xData$._ranInitDuringSimInit <- character()
       missingInLoadOrder <- setdiff(sim@modules, loadOrder)
@@ -1671,6 +1681,12 @@ simInitAndSpades <- function(times, params, modules, objects, paths, inputs, out
 
   ## check the parameters supplied by the user
   checkParams(sim, ctx$dotParams, unlist(sim@paths[["modulePath"]]))
+
+  ## the user supplied studyArea only: say what buffer the modules need it to have (.studyAreaInSimInit())
+  if (!is.null(sim@.xData[["._studyAreaMessage"]])) {
+    message(sim@.xData[["._studyAreaMessage"]])
+    rm("._studyAreaMessage", envir = sim@.xData)
+  }
   return(sim)
 }
 

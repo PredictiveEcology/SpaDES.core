@@ -56,6 +56,7 @@ Suggests:
     DiagrammeR (>= 0.8.2),
     future,
     future.callr,
+    geodata,
     ggplot2,
     ggplotify,
     gitcreds,
@@ -79,6 +80,7 @@ Suggests:
     rprojroot,
     RSQLite,
     rstudioapi,
+    sf,
     sp,
     SpaDES.docs (>= 0.6.6),
     SpaDES.tools (>= 2.1.1),
@@ -164,6 +166,7 @@ Collate:
     'spades-classes.R'
     'spades-core-deprecated.R'
     'spades-core-package.R'
+    'studyArea.R'
     'suppliedElsewhere.R'
     'urlLog.R'
     'zzz.R'

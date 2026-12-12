@@ -110,6 +110,17 @@
 #'     `fireSense_spreadFit` and `fireSense_spreadPredict`.\cr
 #' }
 #'
+#' @section Parameter read by simInit() from each module:
+#'
+#' `.studyAreaExpectsBuffer` (declared only; `NA` in the module template): metres that the
+#' module's processes reach beyond the area results are wanted for, e.g. fire spread or seed
+#' dispersal. `0` means no buffer is needed; `NA`, or a module without the parameter, means the
+#' buffer is unknown. The module itself does not read it. [simInit()] buffers
+#' `studyAreaReporting` by the largest value among the modules to make `studyArea`, when
+#' nothing else supplies `studyArea`; see [studyAreaFromReporting()]. The module sets it; a user
+#' may change it like any parameter. Its default may be a call that needs no data; it is
+#' evaluated before any `.inputObjects` runs.
+#'
 #' @seealso [defineParameter()], [simInit()], [spades()], [Plots()], [saveFiles()],
 #'   [newModule()]
 #' @aliases SpaDES-dot-parameters
