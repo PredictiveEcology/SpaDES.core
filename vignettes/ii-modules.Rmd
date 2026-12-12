@@ -151,7 +151,7 @@ Every module requires complete metadata, structured as a named list, and passed 
 **`documentation`**   | List of filenames referring to module documentation sources.
 **`reqdPkgs`**        | Character vector of R package names to be loaded.
 **`parameters`**      | A `data.frame` constructed using `rbind` with `defineParameter`, specifying module
-&nbsp;                | parameters, with columns `paramName`, `paramClass`, `default`, `min`, `max`, and `paramDesc`.
+&nbsp;                | parameters, with columns `paramName`, `paramClass`, `default`, `min`, `max`, `paramDesc`, and `cacheKey`.
 &nbsp;                | Default values may be overridden by the user by passing a list of parameters to `simInit`.
 **`inputObjects`**    | A `data.frame` constructed using `bindrows` with `expectsInput`, specifying
 &nbsp;                | the object dependencies of the module, with columns `objectName`, `objectClass`, `desc`, `sourceURL` and other specifications.
@@ -285,7 +285,6 @@ parameters <- list(
 
 ftmp <- tempfile("spades_vignetteOutputs", fileext = ".pdf")
 pdf(ftmp)
-clearPlot()
 
 # run just 1 year for vignette
 mySim <- simInitAndSpades(
@@ -337,16 +336,13 @@ moduleName <- "my_module"
 ## 2. use a temp dir to ensure all modules get fresh copies of the data
 tmpdir <- file.path(tempdir(), "SpaDES_modules")
 
-## 3. download your module's data to the temp dir
-downloadData(moduleName, tmpdir)
-
-## 4. initialize a dummy simulation to ensure any 'data prep' steps in the .inputObjects section are run
+## 3. initialize a dummy simulation: its .inputObjects downloads and prepares the module's data
 simInit(modules = moduleName)
 
-## 5. recalculate your checksums and overwrite the file
+## 4. recalculate your checksums and overwrite the file
 checksums(moduleName, tmpdir, write = TRUE)
 
-## 6. copy the new checksums file to your working module directory (the one not in the temp dir)
+## 5. copy the new checksums file to your working module directory (the one not in the temp dir)
 file.copy(from = file.path(tmpdir, moduleName, 'data', 'CHECKSUMS.txt'),
           to = file.path('path/to/my/moduleDir', moduleName, 'data', 'CHECKSUMS.txt'),
           overwrite = TRUE)
@@ -413,10 +409,8 @@ mySim <- simInit(times = times, params = parameters, modules = modules, paths = 
 
 ## examine simulation module (object) dependencies
 depsEdgeList(mySim, FALSE)      # all object dependency relationships
-clearPlot()
 moduleDiagram(mySim)            # simplified visual representation of modules
 
-clearPlot()
 moduleDiagram(mySim, showParents = TRUE) # similar, but showing parent module grouping
 
 # detailed visual representation of objects
@@ -585,7 +579,6 @@ params(mySim)$randomLandscapes$.saveObjects
 params(mySim)$randomLandscapes$.savePath
 ftmp <- tempfile(pattern = "spades_vignetteOutputs", fileext = ".pdf")
 pdf(ftmp)
-clearPlot()
 mySim2 <- spades(mySim)
 
 # More sophisticated, passing arguments to outputs()

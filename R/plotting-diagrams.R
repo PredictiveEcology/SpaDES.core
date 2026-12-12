@@ -127,7 +127,22 @@ setMethod(
 #' @param ...  Additional arguments passed to `mermaid`.
 #'             Useful for specifying `height` and `width`.
 #'
-#' @return Plots an event diagram as Gantt Chart, invisibly returning a `mermaid` object.
+#' @param module,path,file,width,context  For the method with none of `sim`, `n` and
+#'             `startDate`: `module` is a module name and `path` the directory that contains
+#'             the module's directory. The event flow of the module is drawn from its code
+#'             (see [moduleEventFlow()]; the module is not run) as a PNG file `file`,
+#'             `width` inches wide (by default the text width of a PDF page).
+#'             `context` is an optional character vector of module directories,
+#'             whose recurring events, other than plotting and saving, are drawn in grey
+#'             to show their order relative to the module's own. Requires the packages
+#'             `ggplot2`, `ragg` and `systemfonts`. The font is the family named by
+#'             `options(spades.eventFlowFont =)` (default `"Noto Sans"`; see
+#'             [spadesOptions()]), or the generic `"sans"` family if that font is not
+#'             installed.
+#'
+#' @return For a `simList`, plots an event diagram as Gantt Chart, invisibly returning a `mermaid` object.
+#'         For a module, invisibly a list with the figure's `file`, its `height` in inches and
+#'         the laid-out `rows`.
 #'
 #' @seealso `DiagrammeR::mermaid`.
 #'
@@ -207,6 +222,15 @@ setMethod(
     eventDiagram(sim = sim, n = NROW(completed(sim)), startDate = d, ...)
 })
 
+#' @export
+#' @rdname eventDiagram
+setMethod(
+  "eventDiagram",
+  signature(sim = "missing", n = "missing", startDate = "missing"),
+  definition = function(sim, n, startDate, module, path, file, width = 4.65, context = NULL, ...) {
+    .ef_plotFlow(moduleEventFlow(module, path), file, width = width, context = context)
+})
+
 #' Simulation object dependency diagram
 #'
 #' Create a sequence diagram illustrating the data object dependencies of a
@@ -263,6 +287,31 @@ setMethod(
     )
 })
 
+#' @param module Character string. The name of the module.
+#' @param path Character string. The directory holding the module's directory.
+#' @param figDir Character string. The directory to write the figures to.
+#' @param width Numeric. The width of the figures in inches.
+#' @param titles Logical. Whether each figure carries its own title and timing line.
+#'
+#' @details
+#' With `module` and `path` and no `sim`, `objectDiagram()` draws, for each piece of the
+#' module's code (`.inputObjects`, `init` and the functions it calls, and each event), one
+#' figure of the objects it reads (blue, top left), updates (green, passing through) and writes
+#' (brown, bottom right), and of the module parameters it uses (top). The module's code is
+#' read, not run (see [moduleEventFlow()]).
+#'
+#' @return For `module` and `path`, a character vector of the figure files, named by the piece
+#'   of code, with the figure heights in inches as attribute `"heights"`.
+#' @export
+#' @rdname objectDiagram
+setMethod(
+  "objectDiagram",
+  signature(sim = "missing"),
+  definition = function(sim, module, path, figDir = "figures", width = 4.65, titles = TRUE, ...) {
+    .ef_plotObjects(moduleEventFlow(module, path), figDir, width, titles)
+  }
+)
+
 #' Simulation module dependency diagram
 #'
 #' Create a network diagram illustrating the simplified module dependencies of a
@@ -273,7 +322,7 @@ setMethod(
 #'             completed simulation).
 #'
 #' @param type  Character string, either `"rgl"` for `igraph::rglplot`
-#' or `"tk"` for `igraph::tkplot`, `"Plot"` to use `quickPlot::Plot()`
+#' or `"tk"` for `igraph::tkplot`,
 #' or `"plot"` to use `base::plot()`, the default.
 #'
 #' @param showParents Logical. If TRUE, then any children that are grouped into parent
@@ -352,7 +401,7 @@ setMethod(
       if (grep("plot", type, ignore.case = TRUE))
         moduleDiagram(sim, showParents = showParents, plot = type, ... )
       else
-        stop("type must be one of 'rgl', 'tk', 'Plot' or 'plot'")
+        stop("type must be one of 'rgl', 'tk' or 'plot'")
     }
 })
 
@@ -379,7 +428,8 @@ setMethod(
                                    vertex.label.family,
                                    layout,
                                    rescale,
-                                   xlim, ylim, asp) {
+                                   xlim, ylim, asp,
+                                   title = "Module Diagram", plot = NULL) {
         namesModDia <- names(V(modDia))
         vcol <- if (!("vertex.color" %in% nDots)) {
           sapply(namesModDia, function(v) {
@@ -434,42 +484,19 @@ setMethod(
         ylim2 <- if (!("ylim" %in% nDots)) c(-1.1, 1.1) else dots$ylim
         asp2 <-  if (!("asp" %in% nDots)) 0 else dots$asp
 
-        notPlot <- isTRUE(dots$plot)
-        if (!isTRUE(notPlot)) {
-          plotTry <- try(Plot(modDia, plotFn = "plot", axes = FALSE,
-               vertex.color = vcol,
-               vertex.size = vertexSize,
-               vertex.size2 = vertexSize2,
-               vertex.shape = vertexShape,
-               vertex.label.cex = vertexLabelCex,
-               vertex.label.family = vertexLabelFamily,
-               layout = layout2,
-               rescale = rescale2,
-               xlim = xlim2, ylim = ylim2, asp = asp2, ...), silent = TRUE)
-          notPlot <- is(plotTry, "try-error")
-          if (notPlot)
-            message("Plot encountered an error; trying base::plot")
-        }
-        if (notPlot)
-          plot(modDia, axes = FALSE,
-               vertex.color = vcol,
-               vertex.size = vertexSize,
-               vertex.size2 = vertexSize2,
-               vertex.shape = vertexShape,
-               vertex.label.cex = vertexLabelCex,
-               vertex.label.family = vertexLabelFamily,
-               layout = layout2,
-               rescale = rescale2,
-               xlim = xlim2, ylim = ylim2, asp = asp2, ...)
-
+        plot(modDia, axes = FALSE,
+             vertex.color = vcol,
+             vertex.size = vertexSize,
+             vertex.size2 = vertexSize2,
+             vertex.shape = vertexShape,
+             vertex.label.cex = vertexLabelCex,
+             vertex.label.family = vertexLabelFamily,
+             layout = layout2,
+             rescale = rescale2,
+             xlim = xlim2, ylim = ylim2, asp = asp2, main = title, ...)
       }
 
-      if ("title" %in% nDots) {
-        PlotRemovingDots(modDia = modDia, plotFn = "plot", axes = FALSE, ...)
-      } else {
-        PlotRemovingDots(modDia = modDia, plotFn = "plot", axes = FALSE,
-                         title = "Module Diagram", ...)
-      }
+      PlotRemovingDots(modDia = modDia, plotFn = "plot", axes = FALSE, ...)
     }
 })
 
@@ -482,7 +509,7 @@ setMethod(
 #'
 #' @inheritParams depsEdgeList
 #'
-#' @param ... Arguments passed to `Plot`
+#' @param ... Arguments passed to `plot()`; `title` is used as `main`.
 #'
 #' @return A list with 2 elements, an [igraph::igraph] object and an `igraph` communities object.
 #'
@@ -552,12 +579,10 @@ setMethod(
         if (plot) {
           vs <- c(15, 0)[(names(V(grph)) %in% parents) + 1]
           dots <- list(...)
-          if ("title" %in% names(dots)) {
-            Plot(grps, grph - e, vertex.size = vs, plotFn = "plot", axes = FALSE, ...)
-          } else {
-            Plot(grps, grph - e, vertex.size = vs, plotFn = "plot", axes = FALSE,
-                 title = "Module Graph", ...)
-          }
+          if (!"title" %in% names(dots)) dots$title <- "Module Graph"
+          names(dots)[names(dots) == "title"] <- "main"
+          ## "plot" as a string, so the call finds the function, not the `plot` argument
+          do.call("plot", c(list(grps, grph - e, vertex.size = vs, axes = FALSE), dots))
         }
         return(invisible(list(graph = grph, communities = grps)))
       }

@@ -18,11 +18,12 @@
 #' \tabular{lcl}{
 #'   *OPTION* \tab *DEFAULT VALUE* \tab *DESCRIPTION* \cr
 #'   `spades.allowInitDuringSimInit` \tab `FALSE`
-#'      \tab New feature as of `SpaDES.core > 1.1.1.9001`; If set to `TRUE`,
-#'      `simInit` will evaluate the dependencies in the metadata objects and determine whether
-#'      there are modules whose `init` events can be run safely prior to
-#'      the `.inputObjects` of other modules, i.e., if a module's `expectsInput`
-#'      is not being supplied by any other module's `createsOutput`.\cr
+#'      \tab If `TRUE`, `simInit` runs the `init` events of some modules early,
+#'      before the other modules work out their default inputs. This lets one
+#'      module's default be calculated from another module's actual results,
+#'      rather than only knowing that a result is coming. Only modules that need
+#'      nothing from another module are run this way. See the section
+#'      *Running some init events early* below.\cr
 #'
 #'
 #'   `spades.browserOnError` \tab `FALSE` \tab If `TRUE`, the default, then any
@@ -41,12 +42,43 @@
 #'      \tab The default local directory in which to cache simulation outputs.
 #'   Default is a temporary directory (typically `/tmp/RtmpXXX/SpaDES/cache`).\cr
 #'
+#'   `spades.useCache` \tab `"all"`
+#'      \tab How caching applies inside [simInit()] and [spades()]. `"all"`: events and
+#'      `.inputObjects` are cached as each module's `.useCache` parameter (see [dotParameters]) asks, and
+#'      `Cache()` calls inside module code follow `reproducible.useCache`. `"eventsOnly"`:
+#'      the `.useCache` events are cached (also in a `simInit()` nested inside an event),
+#'      but `Cache()` calls inside module code are skipped. `"off"`: nothing is cached.
+#'      The numbers `2`, `1` and `0` mean the same three, in that order.\cr
+#'
 #'   `spades.cacheChaining` \tab `FALSE`
 #'      \tab If set to `TRUE`, then sequential events that are cached can re-use
 #'      their `digest` step. The second event will only digest the functions and
 #'      parameters, but not objects. Every event will add a tag or remove that tag
 #'      if it is cached or not cached, so this will not mistakenly `cacheChain` when
 #'      it isn't appropriate.\cr
+#'
+#'   `spades.cacheKeyReachable` \tab `FALSE`
+#'      \tab If `TRUE`, a cached event's (or `.inputObjects`') cache key holds only the
+#'      module parameters and module functions its code can reach: its branch of
+#'      `doEvent.<module>`, then the module functions that calls, to any depth, the
+#'      parameters they read (`P(sim)$x`, `Par$x`, `P(sim, "x")`,
+#'      `params(sim)[[currentModule(sim)]]$x`, ...) and `.seed`. The module `version`
+#'      and `reqdPkgs` are left out, as the function bodies carry code changes. When
+#'      the code does something that cannot be read statically (`eval()` of code, `get()`
+#'      of a computed name, `P(sim)` passed to a package function, ...), that event keeps
+#'      the full key. Parameters left out keep their current values after a cache hit.
+#'      With `showSimilar`, a message says what each key was narrowed to, or why not.
+#'      Changes every narrowed event's cacheId once.\cr
+#'
+#'   `spades.codeCheckEngine` \tab `"v1"`
+#'     \tab Which module code checker `simInit()` uses when
+#'     `spades.moduleCodeChecks` is on. `"v1"` is the legacy checker; `"v2"` is
+#'     the structured checker behind [codeCheckModule()], which reports findings
+#'     as a table and honours `# nolint` comments. `"v2"` needs \pkg{xmlparsedata}.\cr
+#'
+#'   `spades.compressionLevel` \tab `1L`
+#'     \tab The compression level `saveSimList()` passes to \pkg{archive} when it
+#'     writes a `.tar.gz` bundle. Higher is smaller but slower.\cr
 #'
 #'   `spades.debug` \tab `TRUE`
 #'     \tab  The default debugging value `debug` argument in `spades()`.\cr
@@ -65,19 +97,37 @@
 #'      will print the digest value of the `sim$rstLCC` after each event so a
 #'      user can monitor its changes.\cr
 #'
+#'   `spades.eventFlowFont` \tab `"Noto Sans"`
+#'     \tab The font family of the figures that [eventDiagram()] and [objectDiagram()]
+#'     draw from a module's code. If that font is not installed, the generic
+#'     `"sans"` family is used.\cr
+#'
 #'   `spades.futureEvents` \tab `FALSE`
 #'     \tab  If set to `TRUE`, the event simulator will attempt to spawn events
 #'     whose outputs are not needed (by other events in the `simList`) into a future.
 #'     In some cases, this will speed up simulations, by running some events in parallel.
 #'     Still VERY experimental. Use cautiously.\cr
 #'
+#'   `spades.futurePlan` \tab `"callr"`
+#'     \tab The [future::plan()] used to run the memory-use monitor started by
+#'     `spades.memoryUseInterval`. Must be something other than `"sequential"`,
+#'     otherwise `spades()` errors when memory monitoring is requested. If a
+#'     `future::plan()` is already set, that plan wins and this option is
+#'     updated to match.\cr
+#'
 #'   `spades.logPath`
-#'      \tab Defaults to a subdirectory (`logs/`) of the simulation output directory.
+#'      \tab Defaults to a subdirectory (`log/`) of the simulation output directory.
 #'      \tab The default local directory to write simulation log files.\cr
 #'
 #'   `spades.inputPath`
 #'      \tab Default is a temporary directory (typically `/tmp/RtmpXXX/SpaDES/inputs`)
 #'      \tab The default local directory in which to look for simulation inputs.\cr
+#'
+#'   `spades.keepCompleted` \tab `TRUE`
+#'     \tab Whether `spades()` records each event in the completed-event list.
+#'     Set to `FALSE` for very long simulations where the bookkeeping itself
+#'     becomes a measurable cost; `completed()` is then empty. See also
+#'     `spades.nCompleted`.\cr
 #'
 #'   `spades.loadReqdPkgs`
 #'      \tab Default is `TRUE`
@@ -138,10 +188,14 @@
 #'     \tab The default local directory in which to save simulation outputs.\cr
 #'
 #'   `spades.plots`
-#'     \tab The value of this will passed to `.plots` within every module; it will thus
-#'     override all module parameter values for `.plots`. This can, e.g., be used
+#'     \tab The value of this will be passed to `.plots` (see [dotParameters]) within every
+#'     module; it will thus override all module parameter values for `.plots`. This can, e.g., be used
 #'     to turn off all plotting.
 #'     \tab The default is `NULL`, meaning accept the module-level parameter.\cr
+#'
+#'   `spades.qsThreads` \tab `1L`
+#'     \tab The number of threads `saveSimList()`/`loadSimList()` pass to
+#'     \pkg{qs2} when reading or writing a `.qs` file.\cr
 #'
 #'   `spades.recoveryMode` \tab `1L` \tab
 #'   If this is a numeric greater than 0 or TRUE, then the
@@ -160,9 +214,37 @@
 #'   with `restartSimInit` (see `?restartSimInit`).
 #'   There is a message which describes how to find that.\cr
 #'
+#'   `spades.reqdPkgsAttach` \tab `TRUE`
+#'     \tab Whether a module's `reqdPkgs` are attached (`library`) to the search path,
+#'     for every module and the user's session (`TRUE`, the historical behaviour).
+#'     If `FALSE`, they are loaded (and installed if needed) but not attached;
+#'     instead each module's code sees the exports of its own `reqdPkgs`, and of the
+#'     packages those `Depends` on, as a package sees its `@import`s, so one module's
+#'     packages do not affect other modules or the session. When two of a module's
+#'     packages export the same name, the one listed later in `reqdPkgs` is used, as
+#'     when attaching. Module code that relied on another module's, or the user's,
+#'     attached packages must then use `pkg::fn` or list the package in its own
+#'     `reqdPkgs`. `FALSE` is intended to become the default.\cr
+#'
 #'   `spades.reqdPkgsDontLoad` \tab `NULL` \tab Specify any packages that should not
 #'   be \emph{loaded} i.e., no `library` or `require`, but they should be installed if
 #'   listed in a module's `reqdPkgs`.\cr
+#'
+#'   `spades.restartRInterval` \tab `0`
+#'     \tab How often, in simulation time units, `spades()` restarts R to
+#'     reclaim leaked memory. `0`, the default, never restarts. See
+#'     [restartR()].\cr
+#'
+#'   `spades.restartR.clearFiles` \tab `TRUE`
+#'     \tab Whether [restartR()] deletes the temporary files it wrote to carry
+#'     state across the restart. Set to `FALSE` to keep them for debugging.\cr
+#'
+#'   `spades.restartR.RDataFilename` \tab `"sim_restartR.RData"`
+#'     \tab The filename [restartR()] saves the `simList` to before restarting.\cr
+#'
+#'   `spades.restartR.restartDir` \tab `file.path(tempdir(), "SpaDES", "outputs")`
+#'     \tab The directory [restartR()] writes that file into. See
+#'     `?restartR` for how this interacts with `outputPath`.\cr
 #'
 #'   `spades.saveFileExtensions` \tab `NULL` \tab
 #'   a `data.frame` with 3 columns, `exts`, `fun`, and `package` indicating which
@@ -173,6 +255,11 @@
 #'   Then specify e.g.,
 #'   `simInit(outputs = data.frame(objectName = "caribou", fun = "st_write", package = "sf"))`
 #'   \cr
+#'
+#'   `spades.saveSimOnExit` \tab `TRUE`
+#'     \tab Whether, when an event throws an error, `simInit()`/`spades()` save
+#'     the `simList` so it can be recovered instead of lost. Works together with
+#'     `spades.recoveryMode`.\cr
 #'
 #'   `spades.scratchPath` \tab `file.path(tempdir(), "SpaDES", "scratch")`)
 #'     \tab The default local directory where transient files from modules and data will written.
@@ -217,16 +304,70 @@
 #'
 #' }
 #'
+#' @section Running some init events early:
+#'
+#' This describes `options(spades.allowInitDuringSimInit = TRUE)`.
+#'
+#' Normally every module's `init` event runs during [spades()], after every module
+#' has worked out its default inputs in `.inputObjects`. Because of that order, a
+#' module preparing a default can tell *that* another module is going to create an
+#' object, but cannot use the object itself, because it does not exist yet.
+#'
+#' With this option set to `TRUE`, `simInit()` runs the `init` events of some
+#' modules first, so the objects they create are real and available while every
+#' other module prepares its defaults. A module can then build its default *from*
+#' those values. A common case is a module that works out the study area, since
+#' many other modules want to base their defaults on it.
+#'
+#' **Which modules run early.** Only the ones that need nothing from another
+#' module, that is, where nothing they list in `expectsInput` is listed in another
+#' module's `createsOutput`. That restriction is what makes this safe: such a
+#' module cannot be affected by work that has not happened yet. Only their `init`
+#' events run early; all their other events wait for [spades()] as usual.
+#'
+#' **A module that both reads and writes the same object never runs early.** If a
+#' module lists an object in both `expectsInput` and `createsOutput`, it counts as
+#' depending on itself, so it is not eligible. Modules that take an object someone
+#' else supplied and improve it are in this category, and other modules' defaults
+#' will see the value before it was improved.
+#'
+#' **This option changes when a module's output appears, not whether it wins.** If
+#' you pass an object with `simInit(objects = ...)` and also include a module that
+#' creates an object of the same name, the module's value is the one you end up
+#' with either way, because an `init` event normally assigns its outputs without
+#' checking whether anything is already there. The option only decides whether that
+#' happens during `simInit()` or later during [spades()]. With the option off, your
+#' value is still in place when `simInit()` returns and is replaced afterwards,
+#' which can be confusing to watch.
+#'
+#' If you want a module's output to step aside for a value the user supplied, say
+#' so in the `init` event, the same way `.inputObjects` does:
+#'
+#' ```
+#' init = {
+#'   if (!suppliedElsewhere("studyArea", sim)) {
+#'     sim$studyArea <- ...   # only work it out if nobody supplied one
+#'   }
+#' }
+#' ```
+#'
+#' This option does nothing unless `spades.dotInputObjects` is also `TRUE`.
+#'
+#' @seealso [objectProvenance], [suppliedElsewhere()], [simInit()]
+#'
 spadesOptions <- function() {
   list(
     spades.allowInitDuringSimInit = FALSE,
     spades.browserOnError = FALSE,
     spades.cacheChaining = FALSE,
+    spades.cacheKeyReachable = FALSE,
     spades.compressionLevel = 1L,
+    spades.useCache = "all",
     # spades.cachePath = reproCachePath,
     spades.debug = 1, ## TODO: is this the best default? see discussion in #5
     spades.dotInputObjects = TRUE,
     spades.DTthreads = 1L,
+    spades.eventFlowFont = "Noto Sans",
     spades.futureEvents = FALSE,
     spades.futurePlan = "callr",
     spades.inputPath = file.path(.spadesTempDir(), "inputs"),
@@ -249,6 +390,7 @@ spadesOptions <- function() {
     spades.evalPostEvent = NULL,
     spades.qsThreads = 1L,
     spades.recoveryMode = 1,
+    spades.reqdPkgsAttach = TRUE,
     spades.reqdPkgsDontLoad = NULL,
     spades.restartRInterval = 0,
     spades.restartR.clearFiles = TRUE,

@@ -230,7 +230,7 @@ setReplaceMethod(
      list2env(value, envir = sim@.xData)
      newInputs <- data.frame(
        objectName = names(value),
-       loadTime = as.numeric(sim@simtimes[["current"]]),
+       loadTime = as.numeric(time(sim)), # the simulation's unit, as inputs(sim) gives the other rows
        loaded = TRUE,
        stringsAsFactors = FALSE) |> .fillInputRows(startTime = start(sim))
      inputs(sim) <- rbind(inputs(sim), newInputs)
@@ -540,6 +540,9 @@ P.simList <- function(sim, param, module) {
           fn <- try(get(fn, envir = sys.frames()[whereInSC - 1][[1]]), silent = TRUE)
           if (!is(fn, "try-error")) {
             modulePath <- getSrcFilename(fn, full.names = TRUE)
+            ## a source file that no longer exists cannot be a module's file: a package installed
+            ## with source references points at its install-time temporary folder
+            modulePath <- modulePath[file.exists(modulePath)]
             if (length(modulePath) > 0) {
               module1 <- lapply(modFilePaths, function(x) grep(pattern = x, checkPath(modulePath)))
               if (length(module1[[1]]) > 0)  break
@@ -643,6 +646,7 @@ P.simList <- function(sim, param, module) {
 #' `globals`, and the alias `G`, accesses or sets the "globals"
 #' in the `simList`. This currently is not an explicit slot in the `simList`,
 #' but it is a `.globals` element in the `params` slot of the `simList`.
+#' Which modules a global parameter reaches is described in [simInit()] and [dotParameters].
 #'
 #' @inheritParams params
 #'
@@ -1064,7 +1068,7 @@ setReplaceMethod("progressType",
 #' i.e., objects  identified in the `inputObjects` element of `defineModule`.
 #' This is useful if there is something required before simulation to produce the module
 #' object dependencies, including such things as downloading default datasets, e.g.,
-#' `downloadData('LCC2005', modulePath(sim))`.
+#' `reproducible::prepInputs(url = ..., destinationPath = inputPath(sim))`.
 #' Nothing should be created here that does not create an named object in `inputObjects`.
 #' Any other initiation procedures should be put in the "init" `eventType` of the `doEvent` function.
 #' Note: the module developer can use `sim$.userSuppliedObjNames` inside the function to
@@ -1105,28 +1109,13 @@ setGeneric("inputs", function(sim) {
 setMethod("inputs",
           signature = "simList",
           definition = function(sim) {
-
-            simUnit <- sim@simtimes[["timeunit"]]
-            loadTimeUnit <- attr(sim@inputs$loadTime, "unit")
-            if (is.null(loadTimeUnit)) loadTimeUnit <- simUnit
-            out <- if (is.na(pmatch(loadTimeUnit, simUnit)) &
-                       (length(sim@inputs$loadTime) > 0)) {
-              # note the above line captures empty loadTime,
-              # whereas is.na does not
-              if (any(!is.na(sim@inputs$loadTime))) {
-                if (!is.null(sim@inputs$loadTime)) {
-                  obj <- copy(sim@inputs) # don't change original sim
-                  set(obj, NULL, j = "loadTime", convertTimeunit(obj$loadTime, obj$unit, sim@.xData))
-                  #obj[, loadTime := convertTimeunit(loadTime, unit, sim@.xData)]
-                  obj[]
-                }
-              } else {
-                sim@inputs
-              }
-            } else {
-              sim@inputs
+            ## loadTime is stored in seconds (attribute "unit"); it is given in the simulation's unit.
+            ## A table without the attribute (a simList saved before) is already in that unit.
+            out <- sim@inputs
+            lt <- out$loadTime
+            if (!is.null(attr(lt, "unit"))) {
+              out$loadTime <- as.numeric(convertTimeunit(lt, timeunit(sim), sim@.xData))
             }
-
             return(out)
 })
 
@@ -1157,7 +1146,16 @@ setReplaceMethod(
         }
         value <- data.frame(value, stringsAsFactors = FALSE)
       }
+      ## loadTime arrives in the simulation's unit (as inputs() gives it), unless it has a "unit"
+      ## attribute; it is stored in seconds, as the simulation's clock is.
+      ltUnit <- attr(value$loadTime, "unit")
+      if (is.null(ltUnit)) ltUnit <- timeunit(sim)
       sim@inputs <- .fillInputRows(value, start(sim))
+      lt <- as.numeric(sim@inputs$loadTime)
+      attr(lt, "unit") <- ltUnit
+      lt <- as.numeric(convertTimeunit(lt, "second", sim@.xData))
+      attr(lt, "unit") <- "second"
+      sim@inputs$loadTime <- lt
     } else {
       sim@inputs <- value
     }
@@ -1182,10 +1180,9 @@ setReplaceMethod(
       if (any(is.na(sim@inputs[["loaded"]]))) {
         if (!all(is.na(sim@inputs[["loadTime"]]))) {
           newTime <- sim@inputs[["loadTime"]][is.na(sim@inputs$loaded)]
-          attributes(newTime)$unit <- sim@simtimes[["timeunit"]]
 
           for (nT in newTime) {
-            attributes(nT)$unit <- timeunit(sim)
+            attributes(nT)$unit <- "second"
             sim <- scheduleEvent(sim, nT, "load", "inputs", .first() - 1)
           }
           toRemove <- duplicated(rbindlist(list(current(sim), events(sim))),
@@ -1221,15 +1218,18 @@ setReplaceMethod(
 #'
 #' Accessor functions for the `outputs` slots in a `simList` object.
 #'
-#' These functions are one of three mechanisms to add information about which output files to save.
+#' These functions are one of the mechanisms for saving objects to disk. The
+#' `outputs` table itself can be set two ways:
 #' \enumerate{
-#'   \item As arguments to a `simInit` call. Specifically, `inputs` or `outputs`.
-#'         See `?simInit`.
-#'   \item With the `outputs(simList)` function call.
-#'   \item By adding a function called `.inputObjects` inside a module, which will be executed
-#'         during the `simInit` call. This last way is the most "modular" way to create
-#'         default data sets for your model.
+#'   \item As the `outputs` argument to a `simInit` call. See `?simInit`.
+#'   \item With the `outputs(simList) <- ` replacement function, before calling
+#'         [spades()].
 #' }
+#'
+#' Either way, the core `save` event reads this table and writes each object at
+#' its `saveTime`. A module developer can instead offer saving through
+#' [saveFiles()] and the `.saveObjects` parameter (see [dotParameters]). See [saving()] for how the
+#' `save` event, this table and [saveFiles()] fit together.
 #'
 #' See below for more details.
 #'
@@ -1282,10 +1282,13 @@ setReplaceMethod(
 #' @include simList-class.R
 #' @importFrom data.table := data.table
 #' @importFrom stats na.omit
-#' @seealso [registerOutputs()] which enables files that are saved to be added to
-#' the `simList` using the `outputs(sim)` mechanism, so the files that are saved
-#' during a module event can be tracked at the `simList` level. [saveSimList()]
-#' which will optionally add all the outputs that are tracked into an archive.
+#' @seealso [saving()] for an overview of how the `save` event, this table and
+#' [saveFiles()] work together. [saveFiles()] for the module-level saving
+#' mechanism. [registerOutputs()] which enables files that are saved to be added
+#' to the `simList` using the `outputs(sim)` mechanism, so the files that are
+#' saved during a module event can be tracked at the `simList` level.
+#' [saveSimList()] which will optionally add all the outputs that are tracked
+#' into an archive.
 #'
 #' @name outputs
 #' @rdname simList-accessors-outputs
@@ -1404,15 +1407,32 @@ setReplaceMethod(
        }
        sim@outputs[["file"]][wh] <- paste0(sim@outputs[["file"]][wh], ".", fe[wh])
 
-       ## If the file name already has a time unit on it,
-       ## i.e., passed explicitly by user, then don't postpend again
        txtTimeA <- paste0(attr(sim@outputs[["saveTime"]], "unit"))
        txtTimeB <- paddedFloatToChar(
          sim@outputs[["saveTime"]],
          ceiling(log10(end(sim, sim@simtimes[["timeunit"]]) + 1))
        )
+
+       ## Only stamp rows whose file WE are naming.
+       ##
+       ## A row with `saved = TRUE` came from registerOutputs(): the module has
+       ## already written that file, under a name it chose. Renaming it here
+       ## leaves outputs(sim)$file pointing at a file that does not exist, and
+       ## downstream code that greps those paths then silently finds nothing.
+       alreadyOnDisk <- sim@outputs[["saved"]] %in% TRUE
+
+       ## "already has a time unit on it" has to be a real test. This used to be
+       ## grepl(txtTimeA, file) -- a bare substring search over the WHOLE path --
+       ## which was wrong in both directions: a name like "burnSummary.csv" got
+       ## stamped even when the module had written it unstamped, while any path
+       ## with the unit somewhere in a *directory* (".../1991-2020_yearly/")
+       ## counted as stamped and was skipped. Match "_<unit><number>" at the end
+       ## of the basename, which is what this function actually appends.
+       bn <- tools::file_path_sans_ext(basename(as.character(sim@outputs$file)))
+       alreadyStamped <- grepl(.timeStampRegex(txtTimeA), bn)
+
        # Add time unit and saveTime to filename, without stripping extension
-       wh <- !grepl(txtTimeA, sim@outputs$file)
+       wh <- !alreadyStamped & !alreadyOnDisk
        fns <- sim@outputs[["file"]][wh]
        sim@outputs[["file"]][wh] <- paste0(
          tools::file_path_sans_ext(fns),
@@ -2250,16 +2270,10 @@ time.simList <- function(x, unit, ...) {
     return(t)
 }
 
-#' @aliases simList-accessors-times
-#' @export
-#' @rdname simList-accessors-times
-setGeneric("time<-", function(x, value) {
-  standardGeneric("time<-")
-})
-
 #' @aliases time<-,simList-method
 #' @aliases simList-accessors-times
-#' @export
+#' @export time<-
+#' @importFrom terra time<-
 #' @name time<-
 #' @rdname simList-accessors-times
 setReplaceMethod(
@@ -2383,6 +2397,43 @@ setReplaceMethod(
      validObject(x)
      return(x)
 })
+
+#' Simulation start and end times
+#'
+#' A convenience accessor returning the simulation `start` and `end` times as a
+#' single named numeric vector of length 2, i.e.
+#' `unlist(times(sim)[c("start", "end")])`.
+#'
+#' @param sim A `simList` object.
+#'
+#' @return A named numeric of length 2, with elements `start` and `end`.
+#'
+#' @author Eliot McIntire
+#' @export
+#' @rdname startEnd
+startEnd <- function(sim) unlist(times(sim)[c("start", "end")])
+
+#' Resolve a module's simulation years against the simulation clock
+#'
+#' Summary modules typically take a `simYears` parameter giving the two years to
+#' compare. Its default is `c(NA, NA)`, meaning "use whatever the simulation
+#' itself is running", so that the parameter cannot silently disagree with the
+#' `simList`. This resolves the one against the other, and exists so that every
+#' module performs that resolution identically.
+#'
+#' @param years numeric of length 2, typically `P(sim)$simYears`. If every
+#'   element is `NA`, the simulation's own start and end times are used instead.
+#' @param sim A `simList` object.
+#'
+#' @return A numeric of length 2, giving the start and end years to use.
+#'
+#' @author Eliot McIntire
+#' @export
+#' @rdname resolveSimYears
+#' @seealso [startEnd()]
+resolveSimYears <- function(years, sim) {
+  if (all(is.na(years))) startEnd(sim) else years
+}
 
 #' @inheritParams times
 #' @include simList-class.R
@@ -3445,25 +3496,86 @@ elapsedTime.simList <- function(x, byEvent = TRUE, units = "auto", ...) {
   return(ret[])
 }
 
+## A parent module declares no objects of its own; `moduleMetadata()` gives it a
+## named list holding one table per child. Splice those in as entries of their
+## own, so `idcol = "module"` names the child that actually declares the object.
+.spliceChildEntries <- function(x) {
+  out <- list()
+  for (nm in names(x)) {
+    e <- x[[nm]]
+    if (is.data.frame(e)) {
+      out[[nm]] <- e
+    } else if (is.list(e)) {
+      for (kid in names(e)) out[[kid]] <- e[[kid]]
+    }
+  }
+  out
+}
+
 #' @inheritParams inputObjects
+#'
+#' @param byEvent Logical. If `TRUE`, `moduleObjects()` reads the module's code
+#'   (see [moduleEventFlow()]) instead of only its metadata, and reports which
+#'   code writes and reads each object; a parent module reports its children's
+#'   objects. Default `FALSE`.
 #'
 #' @return
 #' `moduleObjects` returns a data.table with 4 columns, `module`, `objectName`, `type`, and `desc`,
 #' pulled directly from the object metadata in the `createsOutputs` and `expectsInputs`. These
 #' will be determined either from a `simList` or from the module source code.
+#' With `byEvent = TRUE` it instead returns a data.table with one row per object
+#' that the module's code uses, and columns `module`, `objectName`, `group`
+#' (`"Inputs"`, `"Inputs the module also updates"` or `"Outputs"`), `writtenBy` and
+#' `readBy` (the events and set-up code that write, or only read, the object, in run
+#' order, with the run mode where an event runs in only some modes).
 #'
 #' @export
 #' @importFrom data.table set rbindlist setcolorder
 #' @importFrom reproducible .whereInStack
 #' @rdname objects
-moduleObjects <- function(sim, module, path) {
+moduleObjects <- function(sim, module, path, byEvent = FALSE) {
   simTry <- NULL # can't set `sim = NULL` because `.whereInStack`; also next line check
   if (missing(sim)) {
     if (missing(module)) {
-      browser()
       simTry <- suppressWarnings(try(get("sim", .whereInStack("sim")), silent = TRUE))
+      if (inherits(simTry, "try-error") || is.null(simTry))
+        stop("moduleObjects() needs `sim`, or `module` and `path`.", call. = FALSE)
     }
     sim <- simTry
+  }
+
+  if (isTRUE(byEvent)) {
+    if (!is.null(sim)) {
+      path <- modulePath(sim)
+      if (missing(module)) module <- modules(sim)
+    } else if (missing(path)) {
+      path <- getOption("spades.modulePath")
+    }
+    module <- unlist(unname(module))
+    ## modulePath can have several entries: read each module from the first that has it
+    pathOf <- function(mod) {
+      has <- file.exists(file.path(path, mod, paste0(mod, ".R")))
+      if (any(has)) path[which(has)[1]] else path[1]
+    }
+    byEventRows <- function(mod, fromParent) {
+      idx <- tryCatch(.ef_objectIndex(moduleEventFlow(mod, pathOf(mod))),
+                      moduleEventFlowError = function(e) if (fromParent) NULL else stop(e))
+      if (is.null(idx)) return(NULL)
+      data.table::data.table(
+        module = rep(mod, nrow(idx)), objectName = idx$Object, group = as.character(attr(idx, "group")),
+        writtenBy = idx[["Written by"]], readBy = idx[["Read by"]]
+      )
+    }
+    ## a parent module declares no objects: report its children's, as the metadata route does
+    out <- lapply(module, function(mod) {
+      leaves <- .leafModules(mod, pathOf(mod))
+      lapply(leaves, byEventRows, fromParent = !identical(leaves, mod))
+    })
+    out <- c(list(data.table::data.table(
+      module = character(), objectName = character(), group = character(),
+      writtenBy = character(), readBy = character()
+    )), unlist(out, recursive = FALSE))
+    return(rbindlist(out)[])
   }
 
   if (!is.null(sim)) {
@@ -3473,7 +3585,7 @@ moduleObjects <- function(sim, module, path) {
     a <- Map(nam = unlist(unname(module)),
         mod = module, function(mod, nam) inputObjects(sim, module = mod))
     b <- Map(nam = unlist(unname(module)),
-             mod = module, function(mod, nam) inputObjects(sim, module = mod))
+             mod = module, function(mod, nam) outputObjects(sim, module = mod))
     a <- rbindlist(a, idcol = "module", fill = TRUE)
     b <- rbindlist(b, idcol = "module", fill = TRUE)
   } else {
@@ -3489,6 +3601,9 @@ moduleObjects <- function(sim, module, path) {
     b <- Map(nam = unlist(unname(module)), pat = path,
              mod = module, function(mod, nam, pat)
                outputObjects(module = mod, path = pat)[[1]])
+
+    a <- .spliceChildEntries(a)
+    b <- .spliceChildEntries(b)
 
     a <- rbindlist(a, fill = TRUE, use.names = TRUE, idcol = "module")
     b <- rbindlist(b, fill = TRUE, use.names = TRUE, idcol = "module")
@@ -3559,3 +3674,66 @@ setMethod(
   }
 )
 
+
+
+## ---- $-completion --------------------------------------------------------
+## RStudio's .rs.getCompletionsDollar() picks an icon for each candidate with
+##     .rs.getCompletionType(eval(call("$", quote(object), names[[i]])))
+## i.e. it evaluates `object$name` for EVERY member. On a simList loaded from a
+## saveSimList(lazy = TRUE) that forces every promise and reads the whole
+## sidecar -- tens of seconds, blocking the session, purely to draw icons.
+## (Its `bindingIsActive` guard is gated on is.environment(object), and while a
+## simList *does* extend environment, the branch reached for an S4 object is
+## the one without that guard.)
+##
+## RStudio skips that loop when the completions already carry an integer
+## `types` attribute of the right length, and .rs.selectFuzzyMatches() carries
+## the attribute through its subsetting. So supplying types is enough.
+##
+## Only done when something is actually deferred: with nothing lazy there is
+## nothing to protect, so no attribute is set and RStudio computes its usual,
+## accurate icons. Base R's completion ignores the attribute entirely.
+
+## RStudio's "unknown" completion-type code, read from the IDE if it is there.
+## Read-only, and absent outside RStudio -- in which case no attribute is set.
+.rsUnknownCompletionType <- function() {
+  if (!"tools:rstudio" %in% search()) return(NULL)
+  e <- as.environment("tools:rstudio")
+  if (!exists(".rs.acCompletionTypes", envir = e, inherits = FALSE)) return(NULL)
+  ty <- tryCatch(get(".rs.acCompletionTypes", envir = e, inherits = FALSE)$UNKNOWN,
+                 error = function(e) NULL)
+  if (is.null(ty) || !is.numeric(ty) || length(ty) != 1L) return(NULL)
+  as.integer(ty)   # the caller tests is.integer(), so coerce
+}
+
+#' Completion names for a `simList`
+#'
+#' Supplies `$`-completion candidates without evaluating any of them, so that
+#' a `simList` loaded with [saveSimList()]`(lazy = TRUE)` is not materialised
+#' just to populate an IDE's completion popup.
+#'
+#' @param x A `simList`.
+#' @param pattern A regular expression, per [utils::.DollarNames()].
+#'
+#' @return A character vector of object names. When the `simList` holds
+#'   unforced lazy bindings, it carries an integer `types` attribute, which
+#'   tells RStudio not to inspect each object's value to choose an icon.
+#'
+#' @seealso [saveSimList()], [loadSimList()]
+#' @exportS3Method utils::.DollarNames
+.DollarNames.simList <- function(x, pattern = "") {
+  env <- tryCatch(x@.xData, error = function(e) NULL)
+  if (!is.environment(env)) return(character())
+
+  nms <- ls(env, all.names = TRUE)          # never forces
+  if (nzchar(pattern)) nms <- grep(pattern, nms, value = TRUE)
+  if (!length(nms)) return(nms)
+
+  lazy <- tryCatch(rlang::env_binding_are_lazy(env, nms),
+                   error = function(e) rep(FALSE, length(nms)))
+  if (any(lazy)) {
+    ty <- .rsUnknownCompletionType()
+    if (!is.null(ty)) attr(nms, "types") <- rep(ty, length(nms))
+  }
+  nms
+}

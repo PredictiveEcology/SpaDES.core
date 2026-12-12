@@ -3,9 +3,13 @@ utils::globalVariables(c("attached", "fun", "package", "saved", "saveTime"))
 ## Just checks for paths, creates them if they do not exist
 doEvent.save <- function(sim, eventTime, eventType, debug = FALSE) {
   if (eventType == "init") {
-    if (NROW(outputs(sim)) > 0) {
-      firstSave <- min(outputs(sim)[["saveTime"]], na.rm = TRUE)
-      firstSaveWh <- which.min(outputs(sim)[["saveTime"]])
+    ## Only rows still to be saved: a row with `saved = TRUE` records a file already written (e.g. by
+    ##   `Plots()`, via outputsAppend()), possibly at a time before start(sim) when the row was restored
+    ##   from a cache entry made by a run with an earlier start; it is never scheduled.
+    toSave <- which(.toSave(sim))
+    if (length(toSave) > 0) {
+      firstSave <- min(outputs(sim)[["saveTime"]][toSave], na.rm = TRUE)
+      firstSaveWh <- toSave[which.min(outputs(sim)[["saveTime"]][toSave])]
       if ("eventPriority" %in% colnames(outputs(sim))) {
         firstPriority <- outputs(sim)[["eventPriority"]][firstSaveWh]
       }
@@ -29,11 +33,15 @@ doEvent.save <- function(sim, eventTime, eventType, debug = FALSE) {
   return(invisible(sim))
 }
 
+## The outputs(sim) rows still to be saved: `saved` is NA. One rule for scheduling and for saving, so a row
+##   is never scheduled that saveFiles() would not save.
+.toSave <- function(sim) is.na(outputs(sim)[["saved"]])
+
 ##############################################################
 #' Save objects using `.saveObjects` in `params` slot of `simInit`
 #'
-#' In the [simInit()] call, a parameter called `.saveObjects` can be provided in
-#' each module.
+#' In the [simInit()] call, a parameter called `.saveObjects` (see [dotParameters]) can be
+#' provided in each module.
 #' This must be a character string vector of all object names to save. These objects will
 #' then be saved whenever a call to `saveFiles` is made.
 #'
@@ -83,6 +91,9 @@ doEvent.save <- function(sim, eventTime, eventType, debug = FALSE) {
 #' @author Eliot McIntire and Alex Chubaty
 #' @importFrom data.table data.table
 #' @rdname saveFiles
+#' @seealso [saving()] for how this fits together with the `outputs` table and
+#'   the `save` event, [outputs()] for the user-facing saving mechanism, and
+#'   [registerOutputs()] to track a file a module saved on its own.
 #'
 #' @examples
 #' \donttest{
@@ -113,7 +124,7 @@ doEvent.save <- function(sim, eventTime, eventType, debug = FALSE) {
 #'   mySim <- simInit(times = times, params = parameters, modules = modules,
 #'                  paths = paths)
 #'
-#'   spades(mySim, .plotInitialTime = NA) # plotting not relevant for this example
+#'   spades(mySim, .plots = NA) # plotting not relevant for this example
 #'   dir(outputPath)
 #'   # remove the files
 #'   file.remove(dir(outputPath, full.names = TRUE))
@@ -147,8 +158,8 @@ saveFiles <- function(sim) {
       data.frame()
   }
 
-  if (NROW(outputs(sim)[["saved"]][outputs(sim)$saveTime == curTime & is.na(outputs(sim)$saved)]) > 0) {
-    wh <- which(outputs(sim)$saveTime == curTime & is.na(outputs(sim)$saved))
+  if (NROW(outputs(sim)[["saved"]][outputs(sim)$saveTime == curTime & .toSave(sim)]) > 0) {
+    wh <- which(outputs(sim)$saveTime == curTime & .toSave(sim))
     for (i in wh) {
       objExists <- exists(outputs(sim)[["objectName"]][i], envir = sim@.xData)
       isSimList <- identical(outputs(sim)[["objectName"]][i], "sim")
@@ -161,8 +172,14 @@ saveFiles <- function(sim) {
           args <- suppressWarnings(args[!unlist(lapply(args, function(j) {
             isTRUE(tryCatch(is.na(j), error = function(e) FALSE))
           }))])
+          ## a rerun into the same outputPath replaces its own outputs, as saveRDS does
+          if (identical(outputs(sim)[["fun"]][i], "writeRaster") && is.null(args$overwrite))
+            args$overwrite <- TRUE
 
           ## The actual save line
+          if (outputs(sim)[["fun"]][i] %in% .serialiseSaveFuns) {
+            args[[1]] <- .wrap(args[[1]], filebackedPath = dirname(outputs(sim)[["file"]][i]), copyFiles = TRUE)
+          }
           do.call(outputs(sim)[["fun"]][i], args = args,
                   envir = getNamespace(outputs(sim)[["package"]][i]))
 
@@ -183,8 +200,8 @@ saveFiles <- function(sim) {
   }
 
   ## Schedule an event for the next time in the saveTime column
-  if (any(is.na(outputs(sim)[["saved"]][outputs(sim)$saveTime > curTime]))) {
-    isNA <- is.na(outputs(sim)$saved)
+  if (any(.toSave(sim) & outputs(sim)$saveTime > curTime, na.rm = TRUE)) {
+    isNA <- .toSave(sim)
     nextTime <- min(outputs(sim)[["saveTime"]][isNA], na.rm = TRUE)
     nextTimeWh <- which.min(outputs(sim)[["saveTime"]][isNA])
     if ("eventPriority" %in% colnames(outputs(sim))) {
@@ -203,6 +220,11 @@ saveFiles <- function(sim) {
   }
   return(invisible(sim))
 }
+
+## Functions that serialise the R object as is: a terra `SpatRaster`/`SpatVector` then keeps only an
+## external pointer and cannot be read back. Wrap before saving (`.wrap`) and `.unwrap` after reading.
+.serialiseSaveFuns <- c("saveRDS", "qsave", "qs_save")
+.serialiseLoadFuns <- c("readRDS", "qread", "qs_read")
 
 #' File extensions map
 #'
@@ -270,3 +292,71 @@ simFile <- function(name, path, time = NULL, ext = "rds") {
     file.path(normPath(path), paste0(name, "_", paddedFloatToChar(time, padL = 4), ".", ext))
   }
 }
+
+##############################################################
+#' How saving works in SpaDES
+#'
+#' Saving is spread across a few functions and parameters that are easier to use
+#' once you see how they fit together. This page is the overview; each mechanism
+#' has its own help page with the details.
+#'
+#' @section The `save` event:
+#'
+#' `save` is a core module that `simInit()` adds for you -- you never write it.
+#' Its job is to run [saveFiles()] at the right times:
+#'
+#' \tabular{ll}{
+#'   `init` \tab Creates `outputPath` if needed. If [outputs()] has any rows,
+#'     schedules the first `save.spades` event at the earliest `saveTime`, using
+#'     that row's `eventPriority` (default `.last()`).\cr
+#'   `spades`, `later` \tab Call [saveFiles()], which writes every object whose
+#'     `saveTime` is the current time, then schedules the next one.\cr
+#'   `end` \tab Calls [saveFiles()] a final time and reports that files were
+#'     saved.\cr
+#' }
+#'
+#' Because the `save` event is scheduled from the [outputs()] table, an empty
+#' table means no `save` events are scheduled at all. Populating that table
+#' before calling [spades()] is what turns saving on.
+#'
+#' @section Three ways to save, and when to use each:
+#'
+#' \tabular{lll}{
+#'   **Mechanism** \tab **Who decides** \tab **See** \cr
+#'   The `outputs` table -- as a `simInit(outputs = )` argument, or through the
+#'     `outputs` replacement function. Names the objects, when to save them, and
+#'     with which function. \tab The **user**, across all modules at once
+#'     \tab [outputs()] \cr
+#'   The `.saveObjects` parameter plus [saveFiles()] called from a module's own
+#'     save event, timed by the `.saveInitialTime` and `.saveInterval`
+#'     parameters (see [dotParameters]). \tab The **module developer**, for users of that module
+#'     \tab [saveFiles()] \cr
+#'   Plain `saveRDS()`/`save()` inside module code. \tab The **module
+#'     developer**, unconditionally -- the least modular option, since the user
+#'     cannot turn it off \tab -- \cr
+#' }
+#'
+#' The first two can be used together; they write through the same [saveFiles()]
+#' call at the same event.
+#'
+#' @section Turning saving off:
+#'
+#' `spades(sim, .saveInitialTime = NA)` temporarily suppresses module-level
+#' saving without changing the `simList`, so the same `simList` can be run again
+#' with its own values. It has no effect on the `outputs` table, and no effect on
+#' a module that saves with plain `saveRDS()`.
+#'
+#' @section Keeping track of what was saved:
+#'
+#' [outputs()] on a completed simulation reports which files were written and
+#' when. A module that saves a file its own way can add it to that table with
+#' [registerOutputs()], so it is tracked at the `simList` level like any other
+#' output -- and so [saveSimList()] can pick it up.
+#'
+#' @seealso [outputs()] for the user-facing table, [saveFiles()] for the
+#'   module-level mechanism, [registerOutputs()] for tracking files a module
+#'   saved itself, and [saveSimList()] for saving a whole `simList`.
+#'
+#' @name saving
+#' @rdname saving
+NULL

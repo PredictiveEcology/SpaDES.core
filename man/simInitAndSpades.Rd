@@ -22,7 +22,6 @@ simInitAndSpades(
   progress,
   cache,
   .plots,
-  .plotInitialTime,
   .saveInitialTime,
   events,
   ...
@@ -86,9 +85,10 @@ load order will be determined automatically.}
 
 \item{notOlderThan}{A time, as in from \code{Sys.time()}. This is passed into
 the \code{Cache} function that wraps \code{.inputObjects}.
-If the module uses the \code{.useCache} parameter and it is
-set to \code{TRUE} or \code{".inputObjects"},
-then the \code{.inputObjects} will be cached.
+If the module's \code{.useCache} parameter (see \link{dotParameters}) is
+\code{TRUE} or includes \code{".inputObjects"},
+then the \code{.inputObjects} will be cached, unless the module
+lists \code{".inputObjects"} in its \code{.neverCache} parameter.
 Setting \code{notOlderThan = Sys.time()} will cause the
 cached versions of \code{.inputObjects} to be refreshed,
 i.e., rerun.}
@@ -101,27 +101,35 @@ Default is to use the value in \code{getOption("spades.debug")}.}
 character (\code{"graphical"}, \code{"text"}) or numeric indicating
 the number of update intervals to show in a graphical progress bar.}
 
-\item{cache}{Logical. If \code{TRUE}, then the \code{spades} call will be cached.
+\item{cache}{Logical or character. If \code{TRUE} (same as \code{"local"}), then the \code{spades} call
+will be cached.
 This means that if the call is made again with the same \code{simList},
 then \code{spades} will return the return value from the previous run
 of that exact same \code{simList}. Default \code{FALSE}. See Details.
+The cached \code{simList} points at its input and output files where they are, so
+the entry only works on this machine; a cache hit whose output files are gone
+warns and still returns the \code{simList}. \code{"portable"} also saves those files with
+\code{\link[=saveSimList]{saveSimList()}} into the cache, and a hit unpacks them with \code{\link[=loadSimList]{loadSimList()}}
+into the working directory, so the entry can be used on another machine.
+In \code{\link[=simInitAndSpades]{simInitAndSpades()}} and \code{\link[=simInit]{simInit()}} (where it is passed in \code{...}), \code{cache}
+caches the whole call, and the key includes the content of each module's code
+files (child modules and non-R files too), so editing a module reruns.
+\code{.useCache} in \code{...} is the same argument under another name.
 See also the vignette on caching for examples.}
 
-\item{.plots}{Character. Sets the parameter of this name in all modules.
-See \code{\link[=Plots]{Plots()}} for possible values. The parameter is intended to slowly
-take over from \code{.plotInitialTime} as a mechanism to turn on or off plotting.
-For backwards compatibility, if \code{.plotInitialTime} is not set in this \code{spades} call,
-but this \code{.plots} is used, two things will happen: setting this without \code{"screen"}
-will turn off all plotting; setting this with \code{"screen"} will trigger
-plotting for any modules that use this parameter but will have no effect on
-other modules. To get plotting, therefore, it may be necessary to also set
-\code{.plotInitialTime = start(sim)}.}
+\item{.plots}{Character. Sets the \code{.plots} parameter (see \link{dotParameters}) in
+all modules for this call. See \code{\link[=Plots]{Plots()}} for possible values. Setting this
+without \code{"screen"} turns off all plotting; setting it with \code{"screen"} triggers
+plotting for any module that uses this parameter, and has no effect on modules
+that do not.
 
-\item{.plotInitialTime}{Numeric. Temporarily override the \code{.plotInitialTime}
-parameter for all modules. See Details.}
+This replaces the \code{.plotInitialTime} argument, which was removed. Use
+\code{.plots = NA} where you previously used \code{.plotInitialTime = NA}. The
+\code{.plotInitialTime} \emph{module parameter} is unaffected and can still be set
+per module through \code{params}.}
 
-\item{.saveInitialTime}{Numeric. Temporarily override the \code{.plotInitialTime}
-parameter for all modules. See Details.}
+\item{.saveInitialTime}{Numeric. Temporarily override the \code{.saveInitialTime}
+parameter (see \link{dotParameters}) for all modules. See Details.}
 
 \item{events}{A character vector or a named list of character vectors. If specified,
 the simulations will only do the events indicated here. If a named list, the names
@@ -130,7 +138,44 @@ each of the named modules. With the \code{list} form, all unspecified modules
 will run \emph{all} their events, including internal spades modules, e.g., \code{save},
 that get invoked with the \code{outputs} argument in  \code{simInit}. However, if NOT a named list
 internal spades modules' events will not run, if not listed in the character vector.
-See example.}
+See example.
+
+Two reserved names, \code{.stopBefore} and \code{.stopAfter}, instead specify a
+\emph{barrier}: everything the modules schedule runs as usual, and the call ends at
+the named event. Each takes the same form as \code{events} itself, i.e. a named
+list of event types per module (or a bare character vector, meaning those
+event types in any module):
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{spades(sim, events = list(.stopBefore = list(fireSense_SpreadFit = "run")))
+spades(sim, events = list(.stopAfter  = list(fireSense_SpreadFit = "run")))
+}\if{html}{\out{</div>}}
+
+Use these when the run must not cross a line but the events before it cannot
+be enumerated: in a discrete event simulation the schedule is emergent, so a
+whitelist cannot be written ahead of time without risking the omission of
+something that ought to have run. A \code{.stopBefore} event is not run and is left
+on the queue, so the returned \code{simList} can be resumed from exactly that
+point; a \code{.stopAfter} event runs first. Either may be combined with an
+ordinary whitelist in the same list, in which case both apply. The two are
+parsed once per \code{spades()} call, so an event loop that uses neither pays only a
+\code{length()} check per event; \code{\link[=doEvent]{doEvent()}} called directly takes the parsed object
+as \code{eventsBeforeAfter}, not the reserved names.
+
+Three limits are worth knowing, since a barrier that does not fire is worse
+than one that does not exist. A barrier belongs to the \code{spades()} call it is
+passed to: a module that itself calls \code{spades()} or \code{simInitAndSpades()} builds
+a separate \code{simList} and does not inherit it, so a barrier only guarantees
+anything if no nested run contains a module of that name. \code{simInit()}'s
+\code{.inputObjects} phase runs through the same event machinery but is not given
+the barrier, and admits only \code{.inputObjects} events, so a barrier naming
+\code{.inputObjects} is inert there. And \code{\link[=restartSpades]{restartSpades()}} re-enters \code{spades()}
+without the original call's arguments, so the barrier does not survive a
+restart.
+
+Use \code{\link[=stoppedAt]{stoppedAt()}} to tell a call that hit a barrier from one that ran to the
+end: \code{.stopBefore} leaves the clock and queue untouched, so calling again with
+the same barrier returns an equivalent object, and \code{.stopAfter} leaves the
+\code{simList} reporting itself finished with events still queued.}
 
 \item{...}{Arguments passed to \code{simInit()} and \code{spades()}}
 }

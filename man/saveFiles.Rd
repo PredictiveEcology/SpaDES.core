@@ -14,8 +14,8 @@ saveFiles(sim)
 invoked for side effect of saving the simulation to file.
 }
 \description{
-In the \code{\link[=simInit]{simInit()}} call, a parameter called \code{.saveObjects} can be provided in
-each module.
+In the \code{\link[=simInit]{simInit()}} call, a parameter called \code{.saveObjects} (see \link{dotParameters}) can be
+provided in each module.
 This must be a character string vector of all object names to save. These objects will
 then be saved whenever a call to \code{saveFiles} is made.
 }
@@ -93,13 +93,18 @@ if (requireNamespace("SpaDES.tools", quietly = TRUE) &&
   mySim <- simInit(times = times, params = parameters, modules = modules,
                  paths = paths)
 
-  spades(mySim, .plotInitialTime = NA) # plotting not relevant for this example
+  spades(mySim, .plots = NA) # plotting not relevant for this example
   dir(outputPath)
   # remove the files
   file.remove(dir(outputPath, full.names = TRUE))
 
   options(opts) # clean up
 }}
+}
+\seealso{
+\code{\link[=saving]{saving()}} for how this fits together with the \code{outputs} table and
+the \code{save} event, \code{\link[=outputs]{outputs()}} for the user-facing saving mechanism, and
+\code{\link[=registerOutputs]{registerOutputs()}} to track a file a module saved on its own.
 }
 \author{
 Eliot McIntire and Alex Chubaty

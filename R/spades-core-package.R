@@ -73,6 +73,7 @@
 #'      [P()] \tab Get a parameter for the current module without naming it.\cr
 #'      [globals()] \tab Simulation-wide (global) parameters.\cr
 #'      [paramCheckOtherMods()] \tab Compare a parameter's value across modules.\cr
+#'      [dotParameters] \tab The framework-aware "dot" parameters (`.plots`, `.useCache`, `.seed`, ...).\cr
 #'   }
 #' }
 #'
@@ -166,6 +167,8 @@
 #'      [currentModule()] \tab The name of the running module.\cr
 #'      [suppliedElsewhere()] \tab `TRUE` if another module already provides an object.\cr
 #'      [checkObject()] \tab Confirm a required object exists in `sim`.\cr
+#'      [suggestModules()] \tab Confirm a module's declared inputs are present,
+#'         and name the modules that supply any that are missing.\cr
 #'      [findObjects()] \tab Look up objects across modules.\cr
 #'   }
 #' }
@@ -209,17 +212,14 @@
 #'   [reproducible::keepCache()] \tab Keep only the entries you name.\cr
 #' }
 #'
-#' Inside a module's metadata you can set the parameter `.useCache` to `TRUE`
-#' (cache the whole module), a character vector (cache only those events),
-#' or use `.useCacheArgs` to pin per-event arguments to [reproducible::Cache()].
+#' A module's `.useCache` and `.useCacheArgs` parameters control event and module
+#' caching; see [dotParameters].
 #' See the caching vignette: `vignette("iii-cache", package = "SpaDES.core")`.
 #'
 #' @section 8 Plotting:
 #'
-#' Plotting goes through `quickPlot::Plot()`, which is optimised for fast
-#' redraws within a simulation. SpaDES.core adds the [Plots()] wrapper that
-#' lets a module choose at runtime whether to render to screen, a PNG file,
-#' or no output at all.
+#' SpaDES.core provides the [Plots()] wrapper, which lets a module choose at
+#' runtime whether to render to screen, a PNG file, or no output at all.
 #'
 #' \tabular{ll}{
 #'   [Plots()] \tab Module-friendly wrapper for any plotting function.\cr
@@ -248,6 +248,9 @@
 #' @section 10 Persistence and recovery:
 #'
 #' \tabular{ll}{
+#'   [saving()] \tab How the `save` event, the `outputs` table and
+#'      [saveFiles()] fit together.\cr
+#'   [saveFiles()] \tab Module-level saving via the `.saveObjects` parameter.\cr
 #'   [saveSimList()] \tab Save a `simList` to disk.\cr
 #'   [loadSimList()] \tab Load one back.\cr
 #'   [zipSimList()], [unzipSimList()] \tab Save/load a `simList` together with its files.\cr

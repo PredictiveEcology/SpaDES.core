@@ -136,3 +136,9 @@ test_that("FilterRecursive works", {
 
   expect_equivalent(FilterRecursive(length, oldFns), list())
 })
+
+test_that("SpaDES.core uses rlang's %||% (base R's from R 4.4), not a definition of its own (#530)", {
+  ## four package-level definitions with different meanings of missing; only the last collated took effect.
+  ## rlang's is base R's on R >= 4.4; on R 4.3 base R has none, and rlang supplies it.
+  expect_identical(get("%||%", envir = asNamespace("SpaDES.core")), rlang::`%||%`)
+})

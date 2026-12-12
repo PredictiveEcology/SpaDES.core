@@ -81,6 +81,7 @@ have matching setters (e.g., \code{params(sim) <- ...}).
 \code{\link[=P]{P()}} \tab Get a parameter for the current module without naming it.\cr
 \code{\link[=globals]{globals()}} \tab Simulation-wide (global) parameters.\cr
 \code{\link[=paramCheckOtherMods]{paramCheckOtherMods()}} \tab Compare a parameter's value across modules.\cr
+\link{dotParameters} \tab The framework-aware "dot" parameters (\code{.plots}, \code{.useCache}, \code{.seed}, ...).\cr
 }
 }
 
@@ -176,6 +177,8 @@ these constructors, called inside \code{\link[=defineModule]{defineModule()}}.
 \code{\link[=currentModule]{currentModule()}} \tab The name of the running module.\cr
 \code{\link[=suppliedElsewhere]{suppliedElsewhere()}} \tab \code{TRUE} if another module already provides an object.\cr
 \code{\link[=checkObject]{checkObject()}} \tab Confirm a required object exists in \code{sim}.\cr
+\code{\link[=suggestModules]{suggestModules()}} \tab Confirm a module's declared inputs are present,
+and name the modules that supply any that are missing.\cr
 \code{\link[=findObjects]{findObjects()}} \tab Look up objects across modules.\cr
 }
 }
@@ -223,19 +226,16 @@ shortcuts for caching at the \code{spades}, module, event, and function level.
 \code{\link[reproducible:keepCache]{reproducible::keepCache()}} \tab Keep only the entries you name.\cr
 }
 
-Inside a module's metadata you can set the parameter \code{.useCache} to \code{TRUE}
-(cache the whole module), a character vector (cache only those events),
-or use \code{.useCacheArgs} to pin per-event arguments to \code{\link[reproducible:Cache]{reproducible::Cache()}}.
+A module's \code{.useCache} and \code{.useCacheArgs} parameters control event and module
+caching; see \link{dotParameters}.
 See the caching vignette: \code{vignette("iii-cache", package = "SpaDES.core")}.
 }
 
 \section{8 Plotting}{
 
 
-Plotting goes through \code{quickPlot::Plot()}, which is optimised for fast
-redraws within a simulation. SpaDES.core adds the \code{\link[=Plots]{Plots()}} wrapper that
-lets a module choose at runtime whether to render to screen, a PNG file,
-or no output at all.
+SpaDES.core provides the \code{\link[=Plots]{Plots()}} wrapper, which lets a module choose at
+runtime whether to render to screen, a PNG file, or no output at all.
 
 \tabular{ll}{
 \code{\link[=Plots]{Plots()}} \tab Module-friendly wrapper for any plotting function.\cr
@@ -268,6 +268,9 @@ Controlled by these options:
 
 
 \tabular{ll}{
+\code{\link[=saving]{saving()}} \tab How the \code{save} event, the \code{outputs} table and
+\code{\link[=saveFiles]{saveFiles()}} fit together.\cr
+\code{\link[=saveFiles]{saveFiles()}} \tab Module-level saving via the \code{.saveObjects} parameter.\cr
 \code{\link[=saveSimList]{saveSimList()}} \tab Save a \code{simList} to disk.\cr
 \code{\link[=loadSimList]{loadSimList()}} \tab Load one back.\cr
 \code{\link[=zipSimList]{zipSimList()}}, \code{\link[=unzipSimList]{unzipSimList()}} \tab Save/load a \code{simList} together with its files.\cr

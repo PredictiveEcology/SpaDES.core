@@ -1,8 +1,11 @@
 utils::globalVariables(c(".", ".I", "tagKey", "whi"))
 
 #' @keywords internal
-.savedSimEnv <- new.env()
-.savedSimEnv$.sim <- list() ## placeholder for future simList
+## Made by .onLoad(), not here: an environment made here is built into the lazy-load database, and
+## serializing a source reference of the package's code reaches those environments. future sends
+## sys.calls() with every future, so (with source references kept) a simList saved in one of them
+## went to the worker with every future started inside an event.
+.savedSimEnv <- NULL
 
 #' Retrieve environment for saving interrupted simulations
 #'
@@ -36,6 +39,13 @@ savedSimEnv <- function(envir = .GlobalEnv) {
 #'
 #' @param sim Character string for the `simList` simulation object.
 #' @param useFuture Experimental use of future::future package. Not fully implemented.
+#' @param eventsBeforeAfter The `.stopBefore`/`.stopAfter` barriers of the `events`
+#'   argument, already parsed by [spades()] into a list with `before` and `after`
+#'   elements (see the `events` argument of [spades()]). `NULL`, the default, means
+#'   no barrier, and is what makes the feature free for runs that do not use it: the
+#'   event loop then only tests `length()`. The reserved names themselves are not
+#'   understood here; `spades()` strips them from `events` and passes them through
+#'   this argument instead.
 #'
 #' @inheritParams spades
 #' @return Returns the modified `simList` object.
@@ -55,6 +65,7 @@ savedSimEnv <- function(envir = .GlobalEnv) {
 doEvent <- function(sim, debug = FALSE, notOlderThan,
                     useFuture = getOption("spades.futureEvents", FALSE),
                     events = NULL,
+                    eventsBeforeAfter = NULL,
                     ...) {
   if (!inherits(sim, "simList")) {
     stop("doEvent can only accept a simList object")
@@ -117,6 +128,21 @@ doEvent <- function(sim, debug = FALSE, notOlderThan,
       dots <- list(...)
       eventIndex <- if (!is.null(events))
         isListedEvent(sim@events, events) else 1L
+
+      ## Barriers, if any were given. `events` arrives already stripped of them by
+      ## spades(), so this is the only cost when the feature is unused.
+      if (length(eventsBeforeAfter) && eventIndex > 0L &&
+          .matchesEventSpec(sim@events[[eventIndex]], eventsBeforeAfter$before)) {
+        ## Stop *before* this event: do not run it and do not remove it from the
+        ## queue, so the returned simList is resumable from exactly here.
+        ev <- sim@events[[eventIndex]]
+        message("spades: stopping before ", ev[["moduleName"]], "'s '", ev[["eventType"]],
+                "' event at time ",
+                convertTimeunit(ev[["eventTime"]], sim@simtimes[["timeunit"]], sim@.xData),
+                " (events = list(.stopBefore = ...)); it is still queued.")
+        sim <- .recordStop(sim, ev, "before")
+        eventIndex <- 0L
+      }
 
       if (eventIndex == 0L) {
         slot(sim, "current", check = FALSE) <- list() # same as no events left
@@ -233,26 +259,12 @@ doEvent <- function(sim, debug = FALSE, notOlderThan,
           # for future caching of modules
           cacheIt <- FALSE
           eventSeed <- sim@params[[curModuleName]][[".seed"]][[cur[["eventType"]]]]
-          a <- sim@params[[curModuleName]][[._txtDotUseCache]]
-          if (!is.null(a)) {
-            #.useCache is a parameter
-            if (!identical(FALSE, a)) {
-              #.useCache is not FALSE
-              if (!isTRUE(a)) {
-                #.useCache is not TRUE
-                if (cur[["eventType"]] %in% a) {
-                  cacheIt <- TRUE
-                } else if (inherits(a, "POSIXt")) {
-                  cacheIt <- TRUE
-                  notOlderThan <- a
-                }
-              } else {
-                cacheIt <- TRUE
-              }
-            }
-          }
-          
-          
+          eventCache <- .eventIsCached(sim@params[[curModuleName]], cur[["eventType"]],
+                                       curModuleName, verbose = debugToVerbose(debug))
+          cacheIt <- eventCache$cache
+          if (!is.null(eventCache$notOlderThan)) notOlderThan <- eventCache$notOlderThan
+
+          if (!.spadesUseCache()$events) cacheIt <- FALSE # options(spades.useCache = "off")
           # browser(expr = exists("._doEvent_2"))
           showSimilar <- if (is.null(sim@params[[curModuleName]][[".showSimilar"]]) ||
                              isTRUE(is.na(sim@params[[curModuleName]][[".showSimilar"]]))) {
@@ -268,9 +280,15 @@ doEvent <- function(sim, debug = FALSE, notOlderThan,
           
           skipEvent <- FALSE
           if (!is.null(eventSeed)) {
-            if (exists(".Random.seed", inherits = FALSE, envir = .GlobalEnv))
-              initialRandomSeed <- .Random.seed
+            initialRandomSeed <- get0(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
             set.seed(eventSeed) # will create .Random.seed
+            ## restore the session's stream even if the event errors
+            on.exit({
+              if (is.null(initialRandomSeed))
+                rm(".Random.seed", envir = .GlobalEnv)
+              else
+                assign(".Random.seed", initialRandomSeed, envir = .GlobalEnv)
+            }, add = TRUE)
           }
           
           .pkgEnv <- as.list(get(".pkgEnv", envir = asNamespace("SpaDES.core")))
@@ -319,12 +337,8 @@ doEvent <- function(sim, debug = FALSE, notOlderThan,
           
           if (!skipEvent) {
             sim <- .runEvent(sim, cacheIt, debug, moduleCall, fnEnv, cur, notOlderThan,
-                             showSimilar = showSimilar, .pkgEnv)
-          }
-          
-          if (!is.null(eventSeed)) {
-            if (exists("initialRandomSeed", inherits = FALSE))
-              .Random.seed <- initialRandomSeed
+                             showSimilar = showSimilar, .pkgEnv,
+                             jumpControls = list(events = events, eventsBeforeAfter = eventsBeforeAfter))
           }
           
           # browser(expr = exists("._doEvent_3"))
@@ -355,13 +369,33 @@ doEvent <- function(sim, debug = FALSE, notOlderThan,
       } # end normal-event dispatch (`.inputObjects` is handled by the branch above)
       
       # add to list of completed events
+      jumped <- attr(sim, "cacheChainingJumped") # events a cacheChaining jump recovered along with this one
       if (.pkgEnv[["spades.keepCompleted"]]) { # can skip it with option
         # cur[[._txtClockTime]] <- Sys.time() # adds between 1 and 3 microseconds, per event b/c R won't let us use .Internal(Sys.time())
         sim <- appendCompleted(sim, cur)
+        for (k in seq_len(NROW(jumped))) {
+          sim <- appendCompleted(sim, list(
+            eventTime = if (is.na(jumped$eventTime[k])) cur[["eventTime"]] else jumped$eventTime[k],
+            moduleName = jumped$module[k], eventType = jumped$event[k],
+            eventPriority = cur[["eventPriority"]]))
+        }
       }
+      if (!is.null(jumped)) attr(sim, "cacheChainingJumped") <- NULL
 
       # current event completed, replace current with empty
       slot(sim, "current", check = FALSE) <- list() # is a list
+
+      ## Stop *after* this event: it has run, and whatever it scheduled stays on
+      ## the queue. Advancing the clock is what ends the loop in `spades()`; the
+      ## `current`-is-empty branch above only ends it when nothing was selected.
+      if (length(eventsBeforeAfter) && .matchesEventSpec(cur, eventsBeforeAfter$after)) {
+        message("spades: stopping after ", cur[["moduleName"]], "'s '", cur[["eventType"]],
+                "' event at time ",
+                convertTimeunit(cur[["eventTime"]], sim@simtimes[["timeunit"]], sim@.xData),
+                " (events = list(.stopAfter = ...)).")
+        sim <- .recordStop(sim, cur, "after")
+        sim <- .endRunNow(sim)
+      }
     } else {
       # update current simulated time and event
       # Test replacement for speed
@@ -657,27 +691,35 @@ scheduleConditionalEvent <- function(sim,
 #'                 character (`"graphical"`, `"text"`) or numeric indicating
 #'                 the number of update intervals to show in a graphical progress bar.
 #'
-#' @param cache Logical. If `TRUE`, then the `spades` call will be cached.
+#' @param cache Logical or character. If `TRUE` (same as `"local"`), then the `spades` call
+#'              will be cached.
 #'              This means that if the call is made again with the same `simList`,
 #'              then `spades` will return the return value from the previous run
 #'              of that exact same `simList`. Default `FALSE`. See Details.
+#'              The cached `simList` points at its input and output files where they are, so
+#'              the entry only works on this machine; a cache hit whose output files are gone
+#'              warns and still returns the `simList`. `"portable"` also saves those files with
+#'              [saveSimList()] into the cache, and a hit unpacks them with [loadSimList()]
+#'              into the working directory, so the entry can be used on another machine.
+#'              In [simInitAndSpades()] and [simInit()] (where it is passed in `...`), `cache`
+#'              caches the whole call, and the key includes the content of each module's code
+#'              files (child modules and non-R files too), so editing a module reruns.
+#'              `.useCache` in `...` is the same argument under another name.
 #'              See also the vignette on caching for examples.
 #'
-#' @param .plotInitialTime Numeric. Temporarily override the `.plotInitialTime`
-#'                                  parameter for all modules. See Details.
+#' @param .saveInitialTime Numeric. Temporarily override the `.saveInitialTime`
+#'                                  parameter (see [dotParameters]) for all modules. See Details.
 #'
-#' @param .saveInitialTime Numeric. Temporarily override the `.plotInitialTime`
-#'                                  parameter for all modules. See Details.
+#' @param .plots Character. Sets the `.plots` parameter (see [dotParameters]) in
+#'   all modules for this call. See [Plots()] for possible values. Setting this
+#'   without `"screen"` turns off all plotting; setting it with `"screen"` triggers
+#'   plotting for any module that uses this parameter, and has no effect on modules
+#'   that do not.
 #'
-#' @param .plots Character. Sets the parameter of this name in all modules.
-#'   See [Plots()] for possible values. The parameter is intended to slowly
-#'   take over from `.plotInitialTime` as a mechanism to turn on or off plotting.
-#'   For backwards compatibility, if `.plotInitialTime` is not set in this `spades` call,
-#'   but this `.plots` is used, two things will happen: setting this without `"screen"`
-#'   will turn off all plotting; setting this with `"screen"` will trigger
-#'   plotting for any modules that use this parameter but will have no effect on
-#'   other modules. To get plotting, therefore, it may be necessary to also set
-#'   `.plotInitialTime = start(sim)`.
+#'   This replaces the `.plotInitialTime` argument, which was removed. Use
+#'   `.plots = NA` where you previously used `.plotInitialTime = NA`. The
+#'   `.plotInitialTime` *module parameter* is unaffected and can still be set
+#'   per module through `params`.
 #'
 #' @param notOlderThan Date or time. Passed to `reproducible::Cache` to update the cache.
 #'                     Default is `NULL`, meaning don't update the cache.
@@ -692,6 +734,44 @@ scheduleConditionalEvent <- function(sim,
 #'   that get invoked with the `outputs` argument in  `simInit`. However, if NOT a named list
 #'   internal spades modules' events will not run, if not listed in the character vector.
 #'   See example.
+#'
+#'   Two reserved names, `.stopBefore` and `.stopAfter`, instead specify a
+#'   *barrier*: everything the modules schedule runs as usual, and the call ends at
+#'   the named event. Each takes the same form as `events` itself, i.e. a named
+#'   list of event types per module (or a bare character vector, meaning those
+#'   event types in any module):
+#'
+#'   ```
+#'   spades(sim, events = list(.stopBefore = list(fireSense_SpreadFit = "run")))
+#'   spades(sim, events = list(.stopAfter  = list(fireSense_SpreadFit = "run")))
+#'   ```
+#'
+#'   Use these when the run must not cross a line but the events before it cannot
+#'   be enumerated: in a discrete event simulation the schedule is emergent, so a
+#'   whitelist cannot be written ahead of time without risking the omission of
+#'   something that ought to have run. A `.stopBefore` event is not run and is left
+#'   on the queue, so the returned `simList` can be resumed from exactly that
+#'   point; a `.stopAfter` event runs first. Either may be combined with an
+#'   ordinary whitelist in the same list, in which case both apply. The two are
+#'   parsed once per `spades()` call, so an event loop that uses neither pays only a
+#'   `length()` check per event; [doEvent()] called directly takes the parsed object
+#'   as `eventsBeforeAfter`, not the reserved names.
+#'
+#'   Three limits are worth knowing, since a barrier that does not fire is worse
+#'   than one that does not exist. A barrier belongs to the `spades()` call it is
+#'   passed to: a module that itself calls `spades()` or `simInitAndSpades()` builds
+#'   a separate `simList` and does not inherit it, so a barrier only guarantees
+#'   anything if no nested run contains a module of that name. `simInit()`'s
+#'   `.inputObjects` phase runs through the same event machinery but is not given
+#'   the barrier, and admits only `.inputObjects` events, so a barrier naming
+#'   `.inputObjects` is inert there. And [restartSpades()] re-enters `spades()`
+#'   without the original call's arguments, so the barrier does not survive a
+#'   restart.
+#'
+#'   Use [stoppedAt()] to tell a call that hit a barrier from one that ran to the
+#'   end: `.stopBefore` leaves the clock and queue untouched, so calling again with
+#'   the same barrier returns an equivalent object, and `.stopAfter` leaves the
+#'   `simList` reporting itself finished with events still queued.
 #'
 #' @param ... Any. Can be used to make a unique cache identity, such as "replicate = 1".
 #'            This will be included in the `Cache` call, so will be unique
@@ -710,14 +790,13 @@ scheduleConditionalEvent <- function(sim,
 #' The is the workhorse function in the SpaDES package. It runs simulations by
 #' implementing the rules outlined in the `simList`.
 #'
-#' This function gives simple access to two sets of module parameters:
-#' `.plotInitialTime` and with `.plotInitialTime`. The primary use of
-#' these arguments is to temporarily turn off plotting and saving. "Temporary"
-#' means that the `simList` is not changed, so it can be used again with
-#' the `simList` values reinstated. To turn off plotting and saving, use
-#' `.plotInitialTime = NA` or `.saveInitialTime = NA`. NOTE: if a
-#' module did not use `.plotInitialTime` or `.saveInitialTime`, then
-#' these arguments will not do anything.
+#' This function gives simple access to module plotting and saving: `.plots`
+#' and `.saveInitialTime`. The primary use of these arguments is to temporarily
+#' turn off plotting and saving. "Temporary" means that the `simList` is not
+#' changed, so it can be used again with the `simList` values reinstated. To
+#' turn off plotting and saving, use `.plots = NA` or `.saveInitialTime = NA`.
+#' NOTE: if a module did not use these parameters, then these arguments will
+#' not do anything.
 #'
 #' @section Caching with SpaDES:
 #'
@@ -729,17 +808,16 @@ scheduleConditionalEvent <- function(sim,
 #' can be cached and mixtures of all of these will work. For functions, simply
 #' wrap the call with `Cache`, moving the original function name into
 #' the first argument of Cache. For events or modules, set the module `parameters`,
-#' `.useCache`, e.g.,
-#' `simInit(..., parameters = list(myModule = list(.useCache = "init")))`.
+#' `.useCache` (see [dotParameters]), e.g.,
+#' `simInit(..., params = list(myModule = list(.useCache = "init")))`.
 #' This can be set to an event name, which will cache that event, or a logical,
 #' which will cache *every* event in that module. Event and module caching
 #' makes most sense when the event or module only runs once, such as an initialization
-#' or data preparation event/module. Caching an entire simulation is actually just
-#' a function call to `simInitAndSpades`, for example. So, simply writing
-#' `Cache(simInitAndSpades, modules = ...)` will effectively cache a whole simulation.
-#' Finally for experiments, it is just like a function call:
-#' `Cache(simInitandExperiment, ...)`. The final way Caching can be done is in
-#' `experiment` or `spades`, by setting the `cache` argument.
+#' or data preparation event/module. To cache an entire simulation, use
+#' `simInitAndSpades(..., cache = TRUE)`. Do not wrap it in `Cache()` instead: there the
+#' modules are only names, so an edit to a module's code does not rerun it.
+#' The final way Caching can be done is in `experiment` or `spades`, by setting the
+#' `cache` argument.
 #'
 #' If `cache` is TRUE, this allows for a seamless way to "save" results
 #' of a simulation. The  user does not have to intentionally do any saving manually.
@@ -749,6 +827,12 @@ scheduleConditionalEvent <- function(sim,
 #' a previous run, even if there is stochasticity internally.
 #' Caching is only based on the input `simList.`
 #' See also the vignette on caching for examples.
+#'
+#' A module whose events run for their side effects can list them in its `.neverCache`
+#' parameter (a character vector of event names, possibly `".inputObjects"`). `.neverCache`
+#' wins over every form of `.useCache` (`TRUE`, event names, a time), whether the module, the
+#' user or `.globals` set it, and it is not part of the event cache key. Being declared-only,
+#' `.globals` sets it only in modules that declare it.
 #'
 #' @section `debug`:
 #'
@@ -871,7 +955,7 @@ scheduleConditionalEvent <- function(sim,
 setGeneric(
   "spades",
   function(sim, debug = getOption("spades.debug"), progress = NA, cache,
-           .plotInitialTime = NULL, .saveInitialTime = NULL, notOlderThan = NULL,
+           .saveInitialTime = NULL, notOlderThan = NULL,
            events = NULL, .plots = getOption("spades.plots", NULL), ...) {
     standardGeneric("spades")
   })
@@ -880,8 +964,21 @@ setGeneric(
 setMethod(
   "spades",
   signature(sim = "simList", cache = "missing"),
-  definition = function(sim, debug, progress, cache, .plotInitialTime, .saveInitialTime,
+  definition = function(sim, debug, progress, cache, .saveInitialTime,
                         notOlderThan, events, .plots, ...) {
+    .warnPlotInitialTimeArg(...names())
+
+    ## `.useCache` is the `cache` argument under another name
+    if (".useCache" %in% ...names()) {
+      dots <- list(...)
+      mode <- .wholeRunCacheMode(NULL, dots[[".useCache"]])
+      dots[[".useCache"]] <- NULL
+      return(doCallSafe("spades", c(list(sim = sim, debug = debug, progress = progress,
+                                       cache = if (isFALSE(mode)) FALSE else mode,
+                                       .saveInitialTime = .saveInitialTime, notOlderThan = notOlderThan,
+                                       events = events, .plots = .plots), dots)))
+    }
+
     ## set the options; then set them back on exit
     optsFromDots <- dealWithOptions(sim = sim, dotNames = ...names())
     if (!is.null(optsFromDots$optsPrev)) {
@@ -907,6 +1004,13 @@ setMethod(
     on.exit(.restoreUrlLog(.urlLogToken), add = TRUE)
 
     # cacheChaining -- remove Cache tag if it isn't inside a simInitAndSpades call
+    ## A call-stack heuristic on purpose: it is stack-scoped, so it cannot go
+    ##   stale, and a miss only turns chaining off (slower) rather than on while
+    ##   the simList may have been modified. It does depend on how the call is
+    ##   spelled -- `do.call(simInitAndSpades, args)` and an aliased
+    ##   `f <- simInitAndSpades` do not match; `simInitAndSpades()`,
+    ##   `do.call("simInitAndSpades", args)` and `doCallSafe(simInitAndSpades, l)`
+    ##   (what `simInitAndSpades2()` uses) do.
     cacheChaining <- getOption("spades.cacheChaining", FALSE)
     if (isTRUE(cacheChaining)) {
       inSIAS <- .grepSysCalls(sys.calls(), "simInitAndSpades|simInitAndExperiment")
@@ -916,17 +1020,23 @@ setMethod(
     }
 
     opt <- options("encoding" = "UTF-8")
-    # if (isTRUE(getOption("spades.allowSequentialCaching"))) {
-    #   opt <- append(opt, options(reproducible.showSimilarDepth = 6))
-    # }
     on.exit(options(opt), add = TRUE)
+
+    ## options(spades.useCache = "eventsOnly" / "off"): Cache() calls inside module code take
+    ## reproducible.useCache, so set it for the run; the event-level calls pass useCache explicitly
+    .pkgEnv$neverCacheMsgd <- NULL ## one `.neverCache` message per module and event, per call
+    innerUseCache <- .spadesUseCache()$inner
+    if (!is.null(innerUseCache)) {
+      optInner <- options(reproducible.useCache = innerUseCache)
+      on.exit(options(optInner), add = TRUE)
+    }
 
     if (is.character(getOption("spades.covr", FALSE)) &&  getOption("spades.covr2", TRUE) ) {
       modNam <- getOption("spades.covr")
       tf <- tempfile();
       on.exit(unlink(tf))
       cat(file = tf, paste("spades(sim, events = ", capture.output(dput(events)),
-                           ", .plotInitialTime = ", .plotInitialTime, ")", collapse = "\n"))
+                           ")", collapse = "\n"))
       sim[[dotMods]][[modNam]]$sim <- sim
       opts <- options("spades.covr2" = FALSE) ## turn off this chunk 2nd time through
       on.exit(options(opts), add = TRUE)
@@ -961,8 +1071,11 @@ setMethod(
     }
 
 
-    ## need to recheck package loading because `simInit` may have been cached
-    if (getOption("spades.loadReqdPkgs", TRUE)) {
+    ## need to recheck package loading because `simInit` may have been cached; not when
+    ## simInitAndSpades() or restartSpades() marked this simList as having its packages loaded
+    pkgsLoaded <- isTRUE(attr(sim, ".reqdPkgsLoaded"))
+    attr(sim, ".reqdPkgsLoaded") <- NULL
+    if (getOption("spades.loadReqdPkgs", TRUE) && !pkgsLoaded) {
       pkgs <- packages(sim)
       loadPkgs(pkgs)
     }
@@ -1114,26 +1227,12 @@ setMethod(
           needValuesMess = paste0("It must be one or more of 'screen', ",
                                   "'object', 'raw' and any of the classes that ggplot2::ggsave ",
                                   "can handle, e.g., 'png'"))
-        if (is.null(.plotInitialTime) && !any(.plots %in% "screen"))
+        if (!any(.plots %in% "screen"))
           sim@params <- updateParamSlotInAllModules(
             sim@params, NA_integer_, ".plotInitialTime",
             needClass = "integer")
-        if (!is.null(.plotInitialTime) && !is.na(.plotInitialTime)) {
-          message("Both .plots and .plotInitialTime are supplied; using .plots")
-          if (!is.numeric(.plotInitialTime) && is.na(.plotInitialTime))
-            .plotInitialTime <- start(sim)
-        }
       }
 
-      if (!is.null(.plotInitialTime)) {
-        sim@params <- updateParamSlotInAllModules(
-          sim@params, .plotInitialTime, ".plotInitialTime",
-          needClass = "numeric")
-        if (is.na(.plotInitialTime))
-          sim@params <- updateParamSlotInAllModules(
-            sim@params, NA_character_, ".plots",
-            needClass = "character")
-      }
       if (!is.null(.saveInitialTime)) {
         sim@params <- updateParamSlotInAllModules(
           sim@params, .saveInitialTime, ".saveInitialTime",
@@ -1230,6 +1329,15 @@ setMethod(
         if (isTRUE(specialStart)) sim@simtimes[["current"]] <- sim@events[[1]][["eventTime"]]
       }
 
+      ## The barrier form of `events` (.stopBefore/.stopAfter) is parsed exactly
+      ## once, here: `events` continues downstream as a plain whitelist, and the
+      ## event loop pays only `length(eventsBeforeAfter)` per event when unused.
+      ## `doEvent()` called directly takes the parsed object, not the raw form.
+      eventStops <- .parseEventStops(events)
+      eventsBeforeAfter <- eventStops$eventsBeforeAfter
+      events <- eventStops$events
+      sim <- .clearStop(sim)  # so stoppedAt() can never describe an earlier call
+
       simDTthreads <- getOption("spades.DTthreads", 1L)
       message("Using setDTthreads(", simDTthreads, "). To change: 'options(spades.DTthreads = X)'.")
       origDTthreads <- setDTthreads(simDTthreads)
@@ -1247,7 +1355,7 @@ setMethod(
         sim <- .stepEvent(sim, recoverMode, allObjNames,
                           thisSpadesCallRandomStr = thisSpadesCallRandomStr,
                           debug = debug, notOlderThan = notOlderThan,
-                          events = events, ...)
+                          events = events, eventsBeforeAfter = eventsBeforeAfter, ...)
 
         ## Conditional Scheduling -- adds only 900 nanoseconds per event, if none exist
         if (exists("._conditionalEvents", envir = sim, inherits = FALSE)) {
@@ -1372,9 +1480,6 @@ setMethod(
       if (useLoggingPkg) { # && requireNamespace("logging", quietly = TRUE)) {
         logging::loginfo(msg)
       } else {
-        if (isTRUE(any(grepl("\b", msg)))) {
-          msg <- paste0("\b", gsub("\b *", " ", msg), "\b")
-        }
         message(loggingMessage(msg))
       }
       # This will "muffle" the original message
@@ -1393,7 +1498,6 @@ setMethod(
                         debug,
                         progress,
                         cache,
-                        .plotInitialTime,
                         .saveInitialTime,
                         notOlderThan = NULL,
                         events,
@@ -1413,19 +1517,25 @@ setMethod(
     }
 
     if (cache) {
+      ## the sim's ledger is the sink while the outer Cache() collects the run's urls (it writes
+      ##   them when it exits, after the inner spades() has restored the option) -- otherwise
+      ##   they go to the session log and never reach the sim; see R/urlLog.R
+      .urlLogToken <- .installUrlLog(sim)
+      on.exit(.restoreUrlLog(.urlLogToken), add = TRUE)
+      out <- Cache(spades(sim = sim,
+                          debug = debug,
+                          progress = progress,
+                          .saveInitialTime = .saveInitialTime,
+                          omitArgs = omitArgs,
+                          notOlderThan = notOlderThan,
+                          events = events,
+                          .plots = .plots,
+                          cache = FALSE,
+                          ...
+      ))
+      if (.loadedFromCache(out)) .warnMissingOutputs(out)
       return(
-        Cache(spades(sim = sim,
-                     debug = debug,
-                     progress = progress,
-                     .plotInitialTime = .plotInitialTime,
-                     .saveInitialTime = .saveInitialTime,
-                     omitArgs = omitArgs,
-                     notOlderThan = notOlderThan,
-                     events = events,
-                     .plots = .plots,
-                     cache = FALSE,
-                     ...
-        ))
+        out
         # do.call(quote = TRUE, Cache,
         #         args = append(
         #           list(
@@ -1450,7 +1560,6 @@ setMethod(
           sim,
           debug = debug,
           progress = progress,
-          .plotInitialTime = .plotInitialTime,
           .saveInitialTime = .saveInitialTime,
           events = events,
           .plots = .plots
@@ -1459,21 +1568,41 @@ setMethod(
     }
 })
 
+#' @rdname spades
+setMethod(
+  "spades",
+  signature(cache = "character"),
+  definition = function(sim, debug, progress, cache, .saveInitialTime, notOlderThan = NULL,
+                        events, .plots, ...) {
+    mode <- .wholeRunCacheMode(cache)
+    if (identical(mode, "local"))
+      return(spades(sim, debug = debug, progress = progress, cache = TRUE,
+                    .saveInitialTime = .saveInitialTime, notOlderThan = notOlderThan,
+                    events = events, .plots = .plots, ...))
+    .urlLogToken <- .installUrlLog(sim) # as in the cache = TRUE method
+    on.exit(.restoreUrlLog(.urlLogToken), add = TRUE)
+    .cacheWholeRun("spades", c(list(sim = sim, .saveInitialTime = .saveInitialTime, events = events,
+                                    .plots = .plots), list(...)),
+                   mode, untracked = list(debug = debug, progress = progress, notOlderThan = notOlderThan))
+})
+
 #' @keywords internal
 #' @importFrom cli bg_yellow
 .runEvent <- function(sim, cacheIt, debug, moduleCall, fnEnv, cur, notOlderThan,
-                      showSimilar, .pkgEnv) {
+                      showSimilar, .pkgEnv, jumpControls = NULL) {
   cacheChaining <- getOption("spades.cacheChaining", FALSE)
   classOptions <- moduleSpecificObjects <- NULL # set defaults
   # cacheIt <- cacheChaining || cacheIt
   if (!is.null(sim@depends@dependencies[[cur[["moduleName"]]]]) || cacheChaining) { # allow for super simple simList without a slot outputObjects
     expectsInputs <- sim@depends@dependencies[[cur[["moduleName"]]]]@inputObjects$objectName
-    createsOutputs <- sim@depends@dependencies[[cur[["moduleName"]]]]@outputObjects$objectName
+    ## only the outputs this event type may write (createsOutput(events = )): its cache entry keeps,
+    ##   and its hit restores, no copy of an output another event of the module writes
+    createsOutputs <- .outputsOfEvent(sim@depends@dependencies[[cur[["moduleName"]]]], cur[["eventType"]])
 
     if (cacheIt) { # means that a module or event is to be cached
 
-      fns <- setdiff(ls(fnEnv, all.names = TRUE), c(".inputObjects", "mod", "Par", ".objects")) # .inputObjects is not run in `spades`; mod is same as .objects
-      objs <- setdiff(ls(sim@.xData[[dotObjs]][[cur[["moduleName"]]]], all.names = TRUE), c(".inputObjects", "mod", "Par", ".objects")) # .inputObjects is not run in `spades`; mod is same as .objects
+      fns <- setdiff(ls(fnEnv, all.names = TRUE), .notEventFns)
+      objs <- setdiff(ls(sim@.xData[[dotObjs]][[cur[["moduleName"]]]], all.names = TRUE), .notEventFns)
       moduleSpecificObjects <-
         c(ls(sim@.xData, all.names = TRUE, pattern = cur[["moduleName"]]), # functions in the main .xData that are prefixed with moduleName
           paste0(attr(fnEnv, "name"), ":", fns), # functions in the namespaced location
@@ -1487,13 +1616,22 @@ setMethod(
                                        objSynName
                                        )
       modParamsFull <- sim@params[[cur[["moduleName"]]]]
-      paramsDontCacheOnActual <- names(modParamsFull) %in% paramsDontCacheOn
+      ## options(spades.cacheKeyReachable = TRUE): only what the event's code reaches
+      keyParts <- .narrowKeyParts(sim, fnEnv, cur[["moduleName"]], cur[["eventType"]], fns = fns,
+                                  modParamsFull = modParamsFull, dependsSlots = metadataToDigest,
+                                  verbose = isTRUE(showSimilar) || .verboseKeyScope())
+      if (!identical(keyParts$fns, fns))
+        moduleSpecificObjects <- c(ls(sim@.xData, all.names = TRUE, pattern = cur[["moduleName"]]),
+                                   paste0(attr(fnEnv, "name"), ":", keyParts$fns),
+                                   paste0(attr(fnEnv, "name"), ":", objs),
+                                   na.omit(expectsInputs))
+      paramsDontCacheOnActual <- !keyParts$paramsInKey
       # simParamsDontCacheOn <- modParamsFull[paramsDontCacheOnActual]
       modParams <- modParamsFull[!paramsDontCacheOnActual]
 
       classOptions <- classOptionsForCache(events = cur[["eventType"]],
-                                           paramsWoKnowns = modParams, dependsSlots = metadataToDigest,
-                                           mBase = cur[["moduleName"]])
+                                           paramsWoKnowns = modParams, dependsSlots = keyParts$dependsSlots,
+                                           mBase = cur[["moduleName"]], eventCode = keyParts$eventCode)
 
       # classOptions <- list(events = cur[["eventType"]], current = FALSE, completed = FALSE, simtimes = FALSE,
       #                      paths = FALSE, outputs = FALSE,
@@ -1507,8 +1645,7 @@ setMethod(
     modCall <- get(moduleCall, envir = fnEnv)
     # if (isTRUE(cur$moduleName %in% "fireSense_dataPrepFit")) browser()
     # if (isTRUE(cur$eventType %in% c(".inputObjects", "init"))) browser()
-    extraCacheArgs <- sim@params[[cur[["moduleName"]]]][[._txtDotUseCacheArgs]][[cur[["eventType"]]]]
-    if (!is.list(extraCacheArgs)) extraCacheArgs <- list()
+    extraCacheArgs <- .extraCacheArgsFor(sim@params[[cur[["moduleName"]]]], cur[["eventType"]])
     isCalls <- sapply(extraCacheArgs, function(x) is.call(x))
     if (isTRUE(any(isCalls))) 
       extraCacheArgs[isCalls] <- lapply(extraCacheArgs[isCalls], eval, envir = environment())
@@ -1529,6 +1666,9 @@ setMethod(
                          paste0("eventType:", cur[["eventType"]]),
                          paste0("eventTime:", time(sim))))
     )
+    ## "eventsOnly"/"off"/numeric pass useCache explicitly; "all" leaves it to reproducible.useCache
+    useCacheSpades <- .spadesUseCache()$useCache
+    if (!is.null(useCacheSpades)) defaultCacheArgs$useCache <- useCacheSpades
     as.expression(as.call(c(list(quote(Cache)),
                             modifyList(defaultCacheArgs, extraCacheArgs))))
   } else {
@@ -1551,18 +1691,19 @@ setMethod(
 
     rr <- .Random.seed
 
-    if (cacheChaining) {
-
-      nonObjects <- nonObjectsForCacheChaining(moduleSpecificObjects, fnEnv, classOptions)
+    ## Recording is unconditional; `cacheChaining` only decides whether the chain is USED.
+    ## A pass run with the option off would otherwise leave no tags for a later pass.
+    {
+      nonObjects <- nonObjectsForCacheChaining(moduleSpecificObjects, fnEnv, classOptions,
+                                               sim@depends@dependencies[[cur[["moduleName"]]]],
+                                               extraCacheArgs = if (isTRUE(cacheIt)) extraCacheArgs)
       # append(as.list(fnEnv, all.names = TRUE)[extractFns(moduleSpecificObjects)],
       #        classOptions)
 
       prevCache <- attr(sim, "tags")
-      ce <- chainingEnv(cachePath(sim))
       chaining <- cacheChainingSetup(
         cacheIt = cacheIt,
         prevCache = prevCache,
-        chainingEnv = ce,
         # The next line is not evaluated it `cacheIt` is FALSE (lazy evaluation);
         #   so can't pre-calculate it
         nonObjects = nonObjects, # append(as.list(fnEnv, all.names = TRUE)[extractFns(moduleSpecificObjects)],
@@ -1571,37 +1712,54 @@ setMethod(
         module = cur[["moduleName"]],
         event = cur[["eventType"]],
         led = attr(sim, lastEventDetails),
-        verbose = verbose)
+        use = cacheChaining,
+        verbose = verbose,
+        sim = sim,
+        jumpControls = jumpControls)
       fnCallAsExpr <- chaining$fnCallAsExpr
+      ## A jump lands on a later event's entry: that event becomes the current one, so the
+      ## entry is merged as if it had just run (see .unwrap.simList()).
+      if (!is.null(chaining$jump))
+        sim <- .chainJumpPrepare(sim, chaining$jump, verbose = verbose)
     }
+    ## A Cache() hit (`fnCallAsExpr` above) returns a brand-new simList (a fresh
+    ## @.xData) built by .unwrap.simList(), which never carries simInit()/spades()-only
+    ## transient state (see .transientSimStateNames) -- that state was never part of what
+    ## was cached. During simInit()'s `.inputObjects` phase, the live `sim` carries
+    ## ._simInitContext; put it back.
+    simInitContextPreCall <- sim@.xData[["._simInitContext"]]
+    eventsPreCall <- sim@events
+    outputsPreCall <- sim@outputs
     if (runFnCallAsExpr) {
       sim <- eval(fnCallAsExpr) ## slower than more direct version just above
       # attr(sim, lastEventDetails) <- paste(cur[["moduleName"]], cur[["eventType"]], collapse = "_")
     }
-    if (cacheChaining) {
-      sim <- cacheChainingPost(sim, cacheIt, prevCache,
-                               chaining$cacheIdOfSkip, chaining$df, ce,
-                               moduleName = cur[["moduleName"]],
-                               eventType = cur[["eventType"]])
-    }
+    if (!is.null(simInitContextPreCall) && is.null(sim@.xData[["._simInitContext"]]))
+      sim@.xData[["._simInitContext"]] <- simInitContextPreCall
+    ## The return guard runs FIRST. An event that returned something other than a simList
+    ## must produce .checkEventReturn()'s clear, named error; handing that value to
+    ## cacheChainingPost() would fail earlier and less helpfully. This ordering only became
+    ## load-bearing when recording stopped being gated by spades.cacheChaining -- before,
+    ## the guard was reached first whenever the option was off, which is the common case.
     .checkEventReturn(sim, cur[["moduleName"]], cur[["eventType"]], fromCache = isTRUE(cacheIt))
+    if (!is.null(chaining$jump))
+      sim <- .chainJumpFinish(sim, chaining$jump, cachePath = sim@paths[["cachePath"]], verbose = verbose)
+    chainLast <- .chainLast(chaining$jump, cur[["moduleName"]], cur[["eventType"]])
+    sim <- cacheChainingPost(sim, cacheIt, prevCache,
+                             chaining$cacheIdOfSkip, chaining$df,
+                             moduleName = chainLast$module,
+                             eventType = chainLast$event,
+                             queueDelta = .chainDeltaIfRan(sim, cacheIt, chaining, eventsPreCall,
+                                                           cur[["eventTime"]]),
+                             outputsText = .chainOutTextIfRan(sim, cacheIt, chaining, outputsPreCall),
+                             modText = .chainModTextIfRan(sim, cacheIt, chaining, cur[["moduleName"]]),
+                             ## no `modParamsFull` for a module without an @depends entry
+                             paramsText = if (exists("modParamsFull", inherits = FALSE))
+                               .chainParamsTextIfRan(sim, cacheIt, chaining, cur[["moduleName"]],
+                                                     pre = modParamsFull))
 
     if (identical(rr, .Random.seed) && isTRUE(verbose)) {
       message(cli::bg_yellow(cur[["moduleName"]]))
-    }
-    # if (allowSequentialCaching) {
-    #     sim <- allowSequentialCachingUpdateTags(sim, cacheIt)
-    # }
-  }
-
-  # if (allowSequentialCaching) {
-  #   sim <- allowSequentialCachingFinal(sim)
-  # }
-
-  ## put back the current values of params that were not cached on
-  if (exists("modParams", inherits = FALSE)) {
-    if (sum(paramsDontCacheOnActual)) {
-      sim@params[[cur[["moduleName"]]]][paramsDontCacheOnActual] <- modParamsFull[paramsDontCacheOnActual]
     }
   }
 
@@ -1819,7 +1977,7 @@ recoverModePost <- function(sim, rmo, recoverMode) {
 #' @return The updated `simList` (with `sim@.xData[["._rmo"]]` advanced).
 #' @keywords internal
 .stepEvent <- function(sim, recoverMode, allObjNames, thisSpadesCallRandomStr,
-                       debug, notOlderThan, events = NULL, ...) {
+                       debug, notOlderThan, events = NULL, eventsBeforeAfter = NULL, ...) {
   ## RecoverMode -- snapshot state before the event (was "Step 4" inline in the loop)
   if (recoverMode > 0)
     sim@.xData[["._rmo"]] <- recoverModePre(sim, sim@.xData[["._rmo"]], allObjNames,
@@ -1827,7 +1985,7 @@ recoverModePost <- function(sim, rmo, recoverMode) {
                                             thisSpadesCallRandomStr = thisSpadesCallRandomStr)
 
   sim <- doEvent(sim, debug = debug, notOlderThan = notOlderThan,
-                 events = events, ...)  # process the next event
+                 events = events, eventsBeforeAfter = eventsBeforeAfter, ...)  # process the next event
 
   ## RecoverMode -- record events added during the event (was "Step 5" inline in the loop)
   if (recoverMode > 0)
@@ -2286,17 +2444,22 @@ loggingMessagePrefixLength <- 15
   clean <- trimws(cli::ansi_strip(msg))
   if (nzchar(clean)) {
     line <- if (is.null(prefix)) loggingMessage(clean) else loggingMessage(clean, prefix = prefix)
+    now <- Sys.time()
     if (grepl("\r", msg, fixed = TRUE)) {
       cat("\r", cli::ansi_strtrim(line, cli::console_width()), "\033[K", sep = "", file = stderr())
       .pkgEnv$.progressInPlace <- TRUE
       .pkgEnv$.inProgressBar <- TRUE
+      # A dynamic frame opens the bar too; without this, the first non-dynamic frame
+      # that follows one (a Drive download inside an event, 2026-09-12) reached the
+      # throttle with `.progressLastShown` NULL: "argument is of length zero".
+      .pkgEnv$.progressLastShown <- now
     } else {
-      now <- Sys.time()
       if (!isTRUE(.pkgEnv$.inProgressBar)) {
         .pkgEnv$.inProgressBar <- TRUE
         .pkgEnv$.progressLastShown <- now
         message(line)
-      } else if (as.numeric(now - .pkgEnv$.progressLastShown) >=
+      } else if (is.null(.pkgEnv$.progressLastShown) ||
+                 as.numeric(now - .pkgEnv$.progressLastShown) >=
                  getOption("spades.progressInterval", 2)) {
         message(line)
         .pkgEnv$.progressLastShown <- now
@@ -2325,22 +2488,23 @@ loggingMessage <- function(mess, suffix = NULL, prefix = NULL) {
     middleFix <- ""
     noNew <- FALSE
     if (numCharsMax > 0) {
-      sim2 <- list() # don't put a `sim` here because .whereInStack will find this one
-      while (!inherits(sim2, "simList")) {
-        simEnv <- .whereInStack("sim")
-        if (is.null(simEnv))
+      # innermost simList `sim` on the stack; a `sim` that is not a simList (e.g. a module
+      #   helper's local variable) is skipped. Not named `sim` so this frame is not found.
+      simFound <- NULL
+      for (fr in rev(sys.frames())) {
+        s <- get0("sim", envir = fr, inherits = FALSE)
+        if (inherits(s, "simList")) {
+          simFound <- s
           break
-        sim <- get0("sim", envir = simEnv, inherits = FALSE)
-        if (inherits(sim, "simList"))
-          sim2 <- sim
+        }
       }
 
-      if (!inherits(sim, "try-error") && !is.null(sim)) {
+      if (!is.null(simFound)) {
         # If this is a nested spades call, will have time already at start
         if (startsWith(mess, strftime(st, format = "%h%d"))) {
           noNew <- TRUE
         } else {
-          middleFix <- paste(sim[[._txtSimNesting]], collapse = "/")
+          middleFix <- paste(simFound[[._txtSimNesting]], collapse = "/")
         }
       }
     }
@@ -2363,6 +2527,11 @@ loggingMessage <- function(mess, suffix = NULL, prefix = NULL) {
     # Prepend the middle
     if (isTRUE(any(grepl("\b", mess)))) {
       # noNew <- TRUE
+      # Done here, not in the callers, so the simInit and spades message handlers cannot differ:
+      #   the continuation marker `\b` (reproducible's "done! took: ...") stays first, and the
+      #   `\b` characters and the spaces after them become one space
+      mess <- gsub("\b *", " ", mess)
+      mess[1] <- paste0("\b", mess[1])
       mess <- gsub(" {2,100}", " ", mess) # get rid of multi-space -- but only if \b because could be indent
     } else {
       messPoss <- paste0(middleFix, " ", mess)
@@ -2574,144 +2743,8 @@ runScheduleEventsOnly <- function(sim, fn, env, wh = c("switch", "scheduleEvent"
   sim
 }
 
-## don't change Caching based on .useCache etc. -
+## paramsDontCacheOn (helpers.R): don't change Caching based on .useCache etc. -
 ## e.g., add "init" to .inputObjects vector shouldn't recalculate
-paramsDontCacheOn <- grep(c("useCache|useCloud"), .knownDotParams, value = TRUE)
-
-#' @importFrom reproducible .cacheMessageObjectToRetrieve extractFromCache loadFromCache
-#' @importFrom reproducible messageCache showCache
-allowSequentialCaching1 <- function(sim, cacheIt, moduleCall, verbose) {
-  .message$IndentUpdate()
-  attr(sim, "runFnCallAsExpr") <- NULL
-  if (!is.null(sim[["._prevCache"]]) && isTRUE(cacheIt)) {
-    sc <- showCache(cacheId = sim[["._prevCache"]], x = cachePath(sim), verbose = -1)
-    # sc <- showCache(userTags = sim[["._prevCache"]], verbose = FALSE)[cacheId %in% sim[["._prevCache"]]]
-    nextEvent <- unique(extractFromCache(sc, paste0(sequentialCacheText, "NextEventCacheId")))
-    cur <- current(sim)
-    if (length(nextEvent) > 1) {
-      nextEventName <- unique(extractFromCache(sc, paste0(sequentialCacheText, "NextEvent")))
-      nextModuleName <- unique(extractFromCache(sc, paste0(sequentialCacheText, "NextModule")))
-      keep <- which(nextEventName %in% cur[["eventType"]] & nextModuleName %in% cur[["moduleName"]])
-      if (length(keep))
-        nextEvent <- nextEvent[keep]
-      if (length(keep) == 0)
-        nextEvent <- NULL
-    }
-    if (length(nextEvent != sim[["._prevCache"]]) > 1) browser()
-    if (!is.null(nextEvent) && nextEvent != sim[["._prevCache"]]) {
-      # The user can't have modified the function being run
-      scNe <- showCache(cacheId = nextEvent, x = cachePath(sim), verbose = -1)
-      # d <- .robustDigest(Copy(sim, objects = FALSE))
-
-      # need to check for non-object (e.g., function, params, depends) that could have changed
-      # checkParams
-      sPoss <- .robustDigest(Copy(sim, objects = FALSE))
-      # outputs are not necessary in this evaluation; just like in .robustDigest
-      sPossNames <- names(sPoss[["depends"]][[cur[["moduleName"]]]])
-      sPoss[["depends"]][[cur[["moduleName"]]]] <-
-        sPoss[["depends"]][[cur[["moduleName"]]]][outputsRmDontNeedForCache(sPossNames, "outputObjects")]
-
-      scNePreDigests <- scNe$tagValue["preDigest" == scNe$tagKey]
-
-      wh <- c("params", "depends")
-      wh2 <- paste0("sim.", wh)
-      noChanges <- logical(length(wh) + 1)
-      for (iii in seq(wh)) {
-        paramCIs <- gsub(".+:(.+)", "\\1", scNePreDigests[startsWith(scNePreDigests, wh2[iii])])
-        noChanges[iii] <- all(unlist(sPoss[[wh[iii]]][[cur[["moduleName"]]]]) %in% paramCIs)
-      }
-
-      # preModCall <- if (moduleCall == ".inputObjects") "\\.\\" else "\\."
-      # grepVal <- paste0("sim\\.\\.list\\.", cur[["moduleName"]], preModCall, moduleCall)
-      # Check that function itself (.inputObject or doEvent.XXX) has not changed
-      grepVal <- paste0("sim..list.", cur[["moduleName"]], ".", .moduleFunctionsNam, ".", moduleCall)
-      scFn <- startsWith(scNePreDigests, grepVal) # grepl(scNePreDigests, pattern = grepVal)
-      a <- .robustDigest(sim[[dotMods]][[cur[["moduleName"]]]][[moduleCall]])
-      b <- gsub(".+:(.+)", "\\1", scNePreDigests[scFn])
-      noChanges[length(noChanges)] <- (a %in% b)
-      noChange <- all(noChanges)
-
-      if (isTRUE(noChange)) {
-        isMemoised <- reproducible::.isMemoised(cacheId = nextEvent, cachePath = cachePath(sim))
-        simSkip <- try(loadFromCache(cachePath(sim), cacheId = nextEvent, verbose = FALSE), silent = TRUE)
-        if (!inherits(simSkip, "try-error")) {
-          if (all(current(simSkip) == current(sim))) {
-            attr(sim, "runFnCallAsExpr") <- FALSE # the trigger to NOT pull the next event
-            sim <- .prepareOutput(simSkip, cachePath(sim), sim)
-            .cacheMessageObjectToRetrieve(functionName = moduleCall, fullCacheTableForObj = sc,
-                                          cachePath = cachePath(sim),
-                                          cacheId = sim[["._prevCache"]], verbose = verbose)
-            messageCache("Skipped digest of simList because sequential Cache calls of events",
-                         verbose = verbose)
-            .cacheMessage(sim, functionName = moduleCall, fromMemoise = isMemoised, verbose = verbose)
-            attr(sim, "tags") <- paste0("cacheId:", nextEvent)
-          }
-        }
-      }
-    }
-  }
-  sim
-}
-
-allowSequentialCachingUpdateTags <- function(sim, cacheIt) {
-  if (!isTRUE(cacheIt)) {
-    attr(sim, "tags") <- NULL
-    attr(sim, ".Cache") <- NULL
-    sim[["._prevCache"]] <- NULL
-    attr(sim, "runFnCallAsExpr") <- NULL
-  }
-
-  sim
-}
-
-#' @importFrom utils getFromNamespace
-allowSequentialCachingFinal <- function(sim) {
-  wasFromCache <- !is.null(attr(sim, "tags"))
-  if (wasFromCache) {
-    thisCacheId <- gsub("cacheId:", "", attr(sim, "tags"))
-    if (!is.null(sim[["._prevCache"]])) {
-      sc <- showCache(cacheId = sim[["._prevCache"]], x = cachePath(sim), verbose = -1)
-      cp <- cachePath(sim)
-      cur <- current(sim)
-      seqCache <- sc[startsWith(sc$tagKey, sequentialCacheText)]
-      # This is multiple tags for the NextEvent stuff
-      if (length(thisCacheId) > 1) browser()
-      args <- data.frame(cacheId = sim[["._prevCache"]],
-                   tagKey = paste0(sequentialCacheText, "Next", c("EventCacheId", "Module", "Event")),
-                   tagValue = c(thisCacheId, cur[["moduleName"]], cur[["eventType"]]),
-                   cachePath = cp)
-      if (all(c(cur[["moduleName"]], cur[["eventType"]]) %in% seqCache$tagValue) || NROW(seqCache) == 0) {
-        fn <- utils::getFromNamespace(".updateTagsRepo", "reproducible")
-        args$add = TRUE
-      } else {
-        fn <- utils::getFromNamespace(".addTagsRepo", "reproducible")
-      }
-
-      # put all tags in
-      by(args, INDICES = seq_len(NROW(args)), FUN = function(a) do.call(fn, a))
-    }
-    sim[["._prevCache"]] <- thisCacheId
-  }
-  sim
-}
-
-#' @importFrom reproducible CacheStorageDir
-clearNextEventInCache <- function(cachePath = getOption("reproducible.cachePath"),
-                                  key = paste0(sequentialCacheText, "Next")) {
-  onesWithNextEvent <- character()
-  a <- lapply(dir(CacheStorageDir(cachePath), pattern = "dbFile", full.names = TRUE), function(x) {
-    y <- readRDS(x)
-    if (any(grep(key, y$tagKey))) {
-      y <- y[grep(paste0("^", key), tagKey, invert = TRUE)]
-      message("resaving ", x)
-      onesWithNextEvent <<- c(onesWithNextEvent, x)
-      saveRDS(y, file = x)
-    }
-  })
-  return(onesWithNextEvent)
-}
-
-sequentialCacheText <- "SequentialCache_"
 
 appendCompleted <- function(sim, cur) {
 
@@ -2934,60 +2967,139 @@ evalPostEvent <- function(envir = parent.frame()) {
   }
 }
 
-cacheChainingSetup <- function(cacheIt, prevCache, chainingEnv, nonObjects, fnCallAsExpr,
-                               module, event, led,
-                               verbose = getOption("reproducible.verbose")) {
-  df <- cacheIdOfSkip <- NULL
+#' @param use Logical. When `FALSE`, the chain is still RECORDED -- `df` is built and
+#'   `cacheChainingPost()` writes it -- but it is not USED to skip ahead. Writing must not
+#'   depend on the option: a pass run with chaining off would otherwise record nothing, and
+#'   a later pass would have no chain to follow. Recording costs a `CacheDigest()` of the
+#'   module's functions plus one tag write, measured at ~4 ms per event.
+#' @param sim The `simList`. When given (and `use` is `TRUE`), a chain hit is followed
+#'   forward through the recorded chain -- see `.chainWalk()` -- and `fnCallAsExpr` is
+#'   pointed at the last entry that checks out; the skipped events are returned as `jump`.
+#' @param userObjects The user-supplied `objects` of `simInit()`, for the `.inputObjects`
+#'   phase: an input a skipped module would have taken from there is digested from there.
+#' @param jumpControls The per-event controls a jump must respect: a list with `events` (the
+#'   whitelist) and `eventsBeforeAfter` (the barriers), as `doEvent()` has them. `NULL` -- a caller
+#'   that does not pass them, e.g. an event run in a future -- means no jump.
+cacheChainingSetup <- function(cacheIt, prevCache, nonObjects, fnCallAsExpr,
+                               module, event, led, use = TRUE,
+                               verbose = getOption("reproducible.verbose"),
+                               sim = NULL, userObjects = NULL, jumpControls = NULL) {
+  df <- cacheIdOfSkip <- jump <- NULL
   if (!is.null(prevCache) && isTRUE(cacheIt)) {
-    digestNonObjects <- reproducible::CacheDigest(nonObjects)$outputHash
+    digestNonObjects <- .chainDigest(nonObjects)
 
     df <- setDT(list(prevCache = prevCache, digestNonObjects = digestNonObjects,
                      module = module, event = event))
     #df <- data.table(prevCache = prevCache, digestNonObjects = digestNonObjects,
     #                 module = module, event = event)
     set(df, NULL, lastEventDetails, led)
-    anyExisting <- chainingEnv[[eventCachingDF]][df, on = colnames(df), nomatch = NULL]
-    cacheId <- gsub("cacheId:", "", prevCache)
-    sc <- showCacheFast(cacheId = cacheId)
-    ccVals <- sc[startsWith(sc$tagKey, "cacheChaining")]
-    if (NROW(ccVals)) {
-      spli <- strsplit(ccVals$tagKey, "_")
-      postCacheIds <- sapply(spli, function(x) x[[3]])
-      nams <- sapply(spli, function(x) x[[2]])
-      whPCI <- nams %in% "postCacheId"
-      vals <- ccVals$tagValue
-      prevDF <- setDT(as.data.frame(as.list(vals) |> setNames(nams)))
+    ## Recording is done: `df` is built. The rest is the USE half -- reading the chain
+    ## back and pointing this call at the entry it can skip to.
+    if (!isTRUE(use)) return(list(cacheIdOfSkip = NULL, df = df, fnCallAsExpr = fnCallAsExpr, jump = NULL))
 
+    cacheId <- gsub("cacheId:", "", prevCache)
+    sc <- .chainEntryTags(cacheId)
+    ## One recorded chain per postCacheId, one row each (see .chainSuccessors()).
+    prevDF <- if (is.null(sc)) NULL else .chainSuccessors(sc)
+    if (!is.null(prevDF)) {
       # THIS IS THE IMPORTANT LINE; JOIN on ALL COLUMNS especially digestNonObjects
       anyExisting <- prevDF[df, on = colnames(df), nomatch = NULL]
 
 
-      # hasAPostCacheId <- unique(sc$tagValue[endsWith(sc$tagKey, "postCacheId")])
-
-      # if (length(hasAPostCacheId)) {
+      ## The ".inputObjects as previous event" and "jumped from simInit to
+      ##   spades" cases this used to worry about are already covered:
+      ##   `lastEventDetails` is one of the join columns, so a chain is only
+      ##   reusable when the previous event was the same one that recorded it.
       if (NROW(anyExisting)) {
-        #basically, can't be .inputObjects as previous event, if this event is not also .inputObjects
-        #   can't jump from simInit to spades because a user could have modified the simList
-        #if (length(endsWith(anyExisting[[lastEventDetails]], ".inputObjects")) > 1)
-        #  browser()
-        #if ( !(endsWith(anyExisting[[lastEventDetails]], ".inputObjects") &&
-        #       event != ".inputObjects") ) {
-        # cacheIdOfSkip <- hasAPostCacheId
-        cacheIdOfSkip <- anyExisting$postCacheId
-        fnCallAsExpr[[1]]$cacheId = cacheIdOfSkip
-        messageCache("Using cacheChaining ... ", verbose = verbose)
-
-        #}
+        ## >1 match would mean two chains recorded the same state under different
+        ##   postCacheIds; either recovers it, so take the first.
+        cacheIdOfSkip <- anyExisting$postCacheId[[1]]
+        ## The chain keys on the previous entry plus this module's code and parameters, plus
+        ##   every input this module reads that was NOT produced by an event restored from the
+        ##   recorded chain in THIS run -- a chain hit itself, or an event jumped over / landed
+        ##   on by a jump (see cacheChainingPost(): only those events' outputs go into `produced`).
+        ##   An input produced instead by a freshly computed or ordinarily cache-hit event is not
+        ##   covered by the chain even if the same object was produced by a genuine chain hit
+        ##   earlier in the run; it is digested and compared with what the entry recorded
+        ##   (`preDigest` tags); a difference is not a chain hit.
+        produced <- if (!is.null(sim)) attr(sim, "cacheChainingProduced") else NULL
+        ## one memo of object digests for this hit's check and every link of its walk (.chainExternalInputsMatch())
+        digests <- new.env(parent = emptyenv())
+        okExternal <- if (is.null(sim)) TRUE else {
+          postTags <- .chainEntryTags(cacheIdOfSkip, sim@paths[["cachePath"]])
+          !is.null(postTags) &&
+            .chainExternalInputsMatch(sim, module, postTags, produced = produced, userObjects = userObjects,
+                                      digests = digests)
+        }
+        if (!okExternal) {
+          messageCache("Using cacheChaining; but an input of ", module, " that the chain did not produce ",
+                       "has changed; not chaining", verbose = verbose)
+          cacheIdOfSkip <- NULL
+        } else {
+          ## The attribute tells reproducible::Cache() not to repeat, as "cacheId passed to override",
+          ##   what cacheChaining announces itself (ignored by a reproducible that does not know it)
+          fnCallAsExpr[[1]]$cacheId <- structure(cacheIdOfSkip, cacheIdAnnounced = TRUE)
+          ## Follow the chain on from this entry; land on the last entry that checks out. Only with
+          ##   the per-event controls to respect, and never while spades.evalPostEvent is set: it
+          ##   observes the simList after EACH event, and a jump never materialises the states between.
+          if (!is.null(sim) && !is.null(jumpControls) && is.null(getOption("spades.evalPostEvent"))) {
+            jump <- .chainWalk(sim, cacheIdOfSkip, module, event, cachePath = sim@paths[["cachePath"]],
+                               produced = produced, userObjects = userObjects,
+                               controls = jumpControls, verbose = verbose, digests = digests)
+            if (!is.null(jump)) {
+              ## row 1 is this event's own entry: with the call pointed at the last entry it is
+              ##   never loaded itself, so its outputs are restored like the other skipped ones
+              liveQueue <- attr(jump, "queue") # the queue once every restored event has run (.chainWalk())
+              jump <- rbindlist(list(
+                data.table(cacheId = cacheIdOfSkip, module = module, event = event, eventTime = NA_real_),
+                jump), use.names = TRUE)
+              attr(jump, "queue") <- liveQueue
+              last <- NROW(jump)
+              fnCallAsExpr[[1]]$cacheId <- structure(jump$cacheId[last], cacheIdAnnounced = TRUE)
+              ## the entry loaded is the landing event's: name it, not the event the call started from
+              fnCallAsExpr[[1]]$.functionName <- if (identical(jump$event[last], ".inputObjects"))
+                paste0(".inputObjects_", jump$module[last])
+              else paste0("doEvent.", jump$module[last], "::", jump$event[last])
+            }
+          }
+          ## a jump announces itself in .chainJumpPrepare()
+          if (is.null(jump))
+            messageCache("Using cacheChaining ... ", verbose = verbose)
+        }
       }
     }
   }
-  list(cacheIdOfSkip = cacheIdOfSkip, df = df, fnCallAsExpr = fnCallAsExpr)
+  list(cacheIdOfSkip = cacheIdOfSkip, df = df, fnCallAsExpr = fnCallAsExpr, jump = jump)
 }
 
 
 cacheChainingPost <- function(sim, cacheIt, prevCache,
-                              cacheIdOfSkip, df, chainingEnv, moduleName, eventType) {
+                              cacheIdOfSkip, df, moduleName, eventType, queueDelta = NULL, outputsText = NULL,
+                              modText = NULL, paramsText = NULL) {
   attr(sim, lastEventDetails) <- paste(moduleName, eventType, collapse = "_")
+  ## The objects the current unbroken run of cached events has produced; what a later link
+  ##   may trust without digesting (cacheChainingSetup(), .chainWalk()). Reset with the chain.
+  ##   Only events RESTORED FROM THE RECORDED CHAIN belong here: this event itself when it was
+  ##   a chain hit (`cacheIdOfSkip` non-NULL), or an event jumped over / landed on by a jump
+  ##   (`cacheChainingJumped`; each such step was already re-validated by .chainWalk()). A cached
+  ##   event that instead ran fresh, or matched an ordinary (non-chain) cache entry, is not backed
+  ##   by the recorded chain -- its outputs are removed from `produced`, not added, in case an
+  ##   earlier, genuine chain hit in this same run had produced the same name.
+  produced <- if (isTRUE(cacheIt)) {
+    prev <- if (is.null(prevCache)) character() else attr(sim, "cacheChainingProduced")
+    jumped <- attr(sim, "cacheChainingJumped")
+    if (!is.null(jumped)) {
+      steps <- Map(function(m, e) list(module = m, event = e), jumped$module, jumped$event)
+      Reduce(union, lapply(steps, function(s) .chainOutputs(sim, s$module, s$event)), prev)
+    } else if (!is.null(cacheIdOfSkip)) {
+      union(prev, .chainOutputs(sim, moduleName, eventType))
+    } else {
+      setdiff(prev, .chainOutputs(sim, moduleName, eventType))
+    }
+  } else {
+    NULL
+  }
+  attr(sim, "cacheChainingProduced") <- produced
   if (!isTRUE(cacheIt)) {
     attr(sim, "tags") <- NULL # Remove the tag from Cache recovery
   } else if (!is.null(prevCache)) {
@@ -2995,33 +3107,49 @@ cacheChainingPost <- function(sim, cacheIt, prevCache,
       # It can already be there, especially when it is .inputObjects to init transition
       postCacheId <- gsub("cacheId:", "", attr(sim, "tags"))
       df <- set(df, NULL, "postCacheId", postCacheId)
-      # .addTagsRepo(cacheId = gsub("cacheId:", "", df$prevCache), cachePath = cachePath(sim),
-      #              tagKey = cacheChainingPostCacheId, postCacheId)
-
-      .addTagsRepo(cacheId = gsub("cacheId:", "", df$prevCache), cachePath = cachePath(sim),
-                   tagKey = paste0("cacheChaining_", colnames(df), "_", postCacheId), tagValue = unname(unlist(df)))
-      if (!(df$prevCache %in% chainingEnv[[eventCachingDF]]$prevCache &&
-            df$digestNonObjects %in% chainingEnv[[eventCachingDF]]$digestNonObjects)) {
-        chainingEnv[[eventCachingDF]] <- rbind(chainingEnv[[eventCachingDF]], df)
-      }
-
+      ## The chain lives in the cache repository as tags on the previous entry;
+      ##   that is the only copy. An in-memory mirror used to be accumulated here
+      ##   in a per-cachePath environment in .GlobalEnv, but nothing ever read it
+      ##   and it grew for the life of the session.
+      ## Replace, do not append: the same link can be recorded again under the same postCacheId
+      ##   (its digest changed, e.g. across versions), and a copy appended beside the stale one
+      ##   leaves the reader two recordings of one link. The whole link is one tag (see .chainLinkText()),
+      ##   so a single write, under the tag lock, records all of it.
+      reproducible::.updateTagsRepo(cacheId = gsub("cacheId:", "", df$prevCache), cachePath = cachePath(sim),
+                                    tagKey = .chainLinkTagKey(postCacheId), tagValue = .chainLinkText(df))
     }
   }
+  ## What this event did to the event queue, stored with its entry: a jump replays it (.chainWalk()).
+  ##   Only an event that ran has one; a hit's queue change depends on the queue it was merged into.
+  ##   Its object synonyms go with it, so a jump over it can give them to the live sim (.chainJumpFinish()),
+  ##   and the objects it changed, so a jump loads it only for one of those (.chainJumpFinish()).
+  ##   On every new entry, not only one with a previous entry to chain from: the first cached event after
+  ##   an uncached one has none, and a walk cannot start from an entry without a delta.
+  if (!is.null(queueDelta)) {
+    reproducible::.updateTagsRepo(cacheId = cacheId(sim), cachePath = cachePath(sim),
+                                  tagKey = .chainDeltaTag, tagValue = queueDelta)
+    reproducible::.updateTagsRepo(cacheId = cacheId(sim), cachePath = cachePath(sim),
+                                  tagKey = .chainSynTag, tagValue = .chainSynText(sim))
+    reproducible::.updateTagsRepo(cacheId = cacheId(sim), cachePath = cachePath(sim),
+                                  tagKey = .chainObjTag, tagValue = .chainObjText(sim, moduleName, eventType))
+  }
+  ## The outputs rows this event added, on every new entry -- not only one with a previous entry to
+  ##   chain from: a hit restores only those rows (.prepareOutput(), .chainOutAddedRows()), so the first
+  ##   cached event of a run needs the record as much as any other. NULL unless the event ran.
+  if (!is.null(outputsText))
+    reproducible::.updateTagsRepo(cacheId = cacheId(sim), cachePath = cachePath(sim),
+                                  tagKey = .chainOutTag, tagValue = outputsText)
+  ## The `mod` objects this event changed, likewise on every new entry (.chainJumpFinish()).
+  if (!is.null(modText))
+    reproducible::.updateTagsRepo(cacheId = cacheId(sim), cachePath = cachePath(sim),
+                                  tagKey = .chainModTag, tagValue = modText)
+  ## The params of its own module this event changed, likewise (.prepareOutput(), .chainJumpFinish()).
+  if (!is.null(paramsText))
+    reproducible::.updateTagsRepo(cacheId = cacheId(sim), cachePath = cachePath(sim),
+                                  tagKey = .chainParamsTag, tagValue = paramsText)
   sim
 }
 
-
-lastEventDetails <- "lastEventDetails"
-eventCachingDF <- "eventCachingDF"
-cacheChainingPostCacheId <- "cacheChaining_postCacheId"
-
-chainingEnv <- function(cachePath, envir = .GlobalEnv) {
-  obj <- paste0(".spadesChainingEnv_", cachePath)
-  if (!exists(obj, envir = envir))
-    assign(obj, new.env(parent = emptyenv()), envir = envir)
-  theEnv <- get(obj, envir = envir, inherits = FALSE)
-  theEnv
-}
 
 
 extractFns <- function(moduleSpecificObjects) {

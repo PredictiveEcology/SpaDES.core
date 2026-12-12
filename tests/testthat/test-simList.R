@@ -407,7 +407,7 @@ test_that("inputObjects on module arg not sim", {
 })
 
 test_that("test sped-up Caching of sequentially cached events", {
-  testInit(sampleModReqdPkgs, opts = list())#spades.allowSequentialCaching = TRUE))
+  testInit(sampleModReqdPkgs, opts = list())
   withr::local_options(list(reproducible.cachePath = tmpdir))
   withr::local_options(reproducible.useMemoise = TRUE,
                        spades.cacheChaining = TRUE)
@@ -427,7 +427,7 @@ test_that("test sped-up Caching of sequentially cached events", {
 
   mySim <- simInit(times, params, modules, objects = list(), paths)
   mess <- capture_messages({
-    mySimOut <- spades(mySim, debug = 1, .plotInitialTime = NA)
+    mySimOut <- spades(mySim, debug = 1, .plots = NA)
   })
   et <- elapsedTime(mySimOut)
   mins <- "mins"
@@ -435,7 +435,7 @@ test_that("test sped-up Caching of sequentially cached events", {
   expect_is(et, "data.table")
   expect_identical(units(et2$elapsedTime), mins)
   expect_identical(colnames(et), c("moduleName", "eventType", "elapsedTime"))
-  oa <- "override automatic"
+  oa <- "Using cacheChaining \\.\\.\\.|cacheChaining: restored"  # one line per chained Cache() call
   expect_false(any(grepl(oa, mess)))
 
   ## Rerun with Cached copies being recovered
@@ -443,19 +443,21 @@ test_that("test sped-up Caching of sequentially cached events", {
     mySim <- simInit(times, params, modules, objects = list(), paths)
   )
   mess <- capture_messages({
-    mySimOut <- spades(mySim, debug = 1, .plotInitialTime = NA)
+    mySimOut <- spades(mySim, debug = 1, .plots = NA)
   })
-  expect_true(sum(grepl(oa, mess)) == 2) # does not continue from .inputObjects to init
+  ## init after a separate simInit() is a genuine hit (the tag is dropped outside simInitAndSpades);
+  ##   the chained inits after it are recovered in one cacheChaining jump
+  expect_equal(sum(grepl(oa, mess)), 1) # does not continue from .inputObjects to init
 
   mess2 <- capture_messages(
     mySim <- simInitAndSpades(times, params, modules, objects = list(), paths,
-                              debug = 1, .plotInitialTime = NA)
+                              debug = 1)
   )
   mess3 <- capture_messages(
     mySim <- simInitAndSpades(times, params, modules, objects = list(), paths,
-                              debug = 1, .plotInitialTime = NA)
+                              debug = 1)
   )
-  expect_true(sum(grepl(oa, mess3)) == 3) # continues from .inputObjects to init for simInitAndSpades
+  expect_equal(sum(grepl(oa, mess3)), 1) # continues from .inputObjects to init for simInitAndSpades; one jump
 
 
   ## If they are not sequential, shouldn't do it
@@ -466,13 +468,13 @@ test_that("test sped-up Caching of sequentially cached events", {
   )
   mySim <- simInit(times, params, modules, objects = list(), paths)
   mess <- capture_messages({
-    mySimOut <- spades(mySim, debug = 1, .plotInitialTime = NA)
+    mySimOut <- spades(mySim, debug = 1, .plots = NA)
   })
   expect_false(any(grepl(oa, mess)))
 
   mySim <- simInit(times, params, modules, objects = list(), paths)
   mess <- capture_messages({
-    mySimOut <- spades(mySim, debug = 1, .plotInitialTime = NA)
+    mySimOut <- spades(mySim, debug = 1, .plots = NA)
   })
   expect_true(sum(grepl(oa, mess)) == 0) # because .inputObjects of caribou leads to init of randomLandscapes
 
@@ -485,19 +487,19 @@ test_that("test sped-up Caching of sequentially cached events", {
   )
   mySim <- simInit(times, params, modules, objects = list(), paths)
   mess <- capture_messages({
-    mySimOut <- spades(mySim, debug = 1, .plotInitialTime = NA)
+    mySimOut <- spades(mySim, debug = 1, .plots = NA)
   })
   expect_false(sum(grepl(oa, mess)) == 1)
 
   mySim <- simInit(times, params, modules, objects = list(), paths)
   mess <- capture_messages({
-    mySimOut <- spades(mySim, debug = 1, .plotInitialTime = NA)
+    mySimOut <- spades(mySim, debug = 1, .plots = NA)
   })
   expect_true(sum(grepl(oa, mess)) == 1)
 })
 
 test_that("test sped-up Caching of sequentially cached events 2", {
-  testInit(sampleModReqdPkgs, opts = list())#spades.allowSequentialCaching = FALSE))
+  testInit(sampleModReqdPkgs, opts = list())
   withr::local_options(list(reproducible.cachePath = tmpdir))
 
   withr::local_options(reproducible.useMemoise = TRUE,
@@ -535,15 +537,16 @@ test_that("test sped-up Caching of sequentially cached events 2", {
       mySim <- simInit(times, params, modules, objects = list(), paths, debug = 1)
     })
     mess <- capture_messages({
-      mySimOut <- spades(mySim, debug = 1, .plotInitialTime = NA)
+      mySimOut <- spades(mySim, debug = 1, .plots = NA)
     })
-    oa <- "override automatic"
+    oa <- "Using cacheChaining \\.\\.\\.|cacheChaining: restored"  # one line per chained Cache() call
     if (i == 1) {
       expect_equal(sum(grepl(oa, mess)), 0)
       expect_equal(sum(grepl(oa, mess1)), 0)
     } else if (i == 2) {
-      expect_equal(sum(grepl(oa, mess)), 2)
-      expect_equal(sum(grepl(oa, mess1)), 2)
+      ## after the first cache hit, the chained events are recovered in one cacheChaining jump
+      expect_equal(sum(grepl(oa, mess)), 1)
+      expect_equal(sum(grepl(oa, mess1)), 1)
     }
     if (i == 2) {
       params$fireSpread$.useCache <- NULL # remove the "middle" one, so that it should do none
@@ -552,4 +555,31 @@ test_that("test sped-up Caching of sequentially cached events 2", {
       expect_equal(sum(grepl(oa, mess1)), 0)
     }
   }
+})
+
+test_that("simInit rejects duplicated and unnamed entries in `objects`", {
+  testInit(sampleModReqdPkgs)
+
+  mp <- getSampleModules(tempdir())
+  args <- list(times = list(start = 0, end = 1), modules = list("randomLandscapes"),
+               paths = list(modulePath = mp))
+
+  ## duplicated name: was silently last-one-wins, losing the first object
+  expect_error(
+    do.call(simInit, c(args, list(objects = list(stackName = "landscape",
+                                                 stackName = "landscape2")))),
+    "more than one element named .stackName."
+  )
+
+  ## unnamed element: reached list2env() as "attempt to use zero-length variable name"
+  a <- 1
+  expect_error(
+    do.call(simInit, c(args, list(objects = list(stackName = "landscape", a)))),
+    "element 2 has no name"
+  )
+
+  ## naming every object exactly once is still fine
+  expect_no_error(
+    do.call(simInit, c(args, list(objects = list(stackName = "landscape"))))
+  )
 })

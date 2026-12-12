@@ -42,7 +42,12 @@ i.e., 'child modules', this should be \code{character(0)} or
 \code{NA}.
 If a character vector is provided, then these must be the
 names of the modules located in the same file path as this
-parent module that will be loaded during the \code{simInit}.\cr
+parent module that will be loaded during the \code{simInit}.
+An entry may also be a GitHub spec, \code{"owner/repo@branch"},
+\code{"owner/repo"} or \code{"name@branch"}; SpaDES.core uses only
+the module name (the repository name), and
+\code{SpaDES.project::setupProject()} uses the spec to fetch
+the child.\cr
 \code{authors} \tab Module author information (as a vector of \code{\link[=person]{person()}}
 objects. This is currently not parsed by SpaDES;
 it is for human readers only.\cr
@@ -112,8 +117,8 @@ but does not do any loading of that object into the \code{simList}.
 The \code{sourceURL} gives the developer the opportunity
 to identify the source of a data file that can be used
 with the model. This URL will be
-used if the user calls \code{downloadData} (or
-\code{downloadModule(..., data = TRUE)}. If the raw data
+used if the user calls \code{downloadData} (deprecated) or
+\code{downloadModule(..., data = TRUE)} (deprecated). If the raw data
 must be modified, the developer can use create a
 function called \code{.inputObjects} in their module. That
 function will be run during the \code{simInit} call. The
@@ -143,7 +148,7 @@ that will cause these objects to be put into the
 
 }
 \seealso{
-\code{\link[=moduleDefaults]{moduleDefaults()}}, \code{\link[=defineEvent]{defineEvent()}}
+\code{\link[=moduleDefaults]{moduleDefaults()}}, \code{\link[=defineEvent]{defineEvent()}}, \link{objectProvenance}
 }
 \author{
 Alex Chubaty
