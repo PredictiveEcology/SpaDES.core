@@ -141,9 +141,10 @@ utils::globalVariables(c(".", "Package", "hasVersionSpec"))
 #'                passed into the `simList` (more reliable).
 #'                These objects will be accessible
 #'                from the `simList` as a normal list, e.g,. `mySim$obj`.
-#'                One name is special: `sourceURL = list(<objectName> = "https://...")`
-#'                is not an object, but replaces the `sourceURL` in the `expectsInput()`
-#'                of every module that expects that object (see [extractURL()]).
+#'                An element made with [sourceURL()], e.g.
+#'                `ecoregionLayer = sourceURL("https://...")`, is not an object: it replaces
+#'                the `sourceURL` in the `expectsInput()` of every module that expects
+#'                `ecoregionLayer`, and the module gets the object itself as usual.
 #'
 #' @param paths  An optional named list with up to 4 named elements,
 #' `modulePath`, `inputPath`, `outputPath`, and `cachePath`.
@@ -500,10 +501,10 @@ setMethod(
       }
     }
 
-    ## objects = list(sourceURL = list(<objectName> = <url>)): new sourceURLs for the modules'
+    ## objects = list(<objectName> = sourceURL(<url>)): a new sourceURL for the modules'
     ## expectsInput() metadata, not an object (#239); applied once the modules are parsed
     userSourceURLs <- .userSourceURLs(objects)
-    if (!is.null(userSourceURLs)) objects[["sourceURL"]] <- NULL
+    if (!is.null(userSourceURLs)) objects[names(userSourceURLs)] <- NULL
 
     objNames <- names(objects)
     if (length(objNames) != length(objects)) {
@@ -2746,13 +2747,12 @@ classOptionsForCache <- function(events = FALSE, paramsWoKnowns, dependsSlots, m
 }
 
 
-## `objects[["sourceURL"]]`, when it is a set of new sourceURLs rather than an object: a named
-## list or character vector of single strings, named by objectName (#239)
+## The elements of `objects` made with sourceURL(): new sourceURLs, named by objectName (#239)
 .userSourceURLs <- function(objects) {
-  u <- if (is.list(objects)) objects[["sourceURL"]]
-  ok <- !is.null(u) && length(u) && !is.null(names(u)) && all(nzchar(names(u))) &&
-    all(vapply(u, function(x) is.character(x) && length(x) == 1, logical(1)))
-  if (ok) unlist(u) else NULL
+  if (!is.list(objects)) return(NULL)
+  isURL <- vapply(objects, inherits, logical(1), what = "spadesSourceURL")
+  if (!any(isURL)) return(NULL)
+  vapply(objects[isURL], function(u) as.character(unclass(u)), character(1))
 }
 
 ## Write the user's sourceURLs into the expectsInput() metadata of every module that expects

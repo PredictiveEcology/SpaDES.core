@@ -55,9 +55,10 @@ a named list of data objects to be
 passed into the \code{simList} (more reliable).
 These objects will be accessible
 from the \code{simList} as a normal list, e.g,. \code{mySim$obj}.
-One name is special: \verb{sourceURL = list(<objectName> = "https://...")}
-is not an object, but replaces the \code{sourceURL} in the \code{expectsInput()}
-of every module that expects that object (see \code{\link[=extractURL]{extractURL()}}).}
+An element made with \code{\link[=sourceURL]{sourceURL()}}, e.g.
+\code{ecoregionLayer = sourceURL("https://...")}, is not an object: it replaces
+the \code{sourceURL} in the \code{expectsInput()} of every module that expects
+\code{ecoregionLayer}, and the module gets the object itself as usual.}
 
 \item{paths}{An optional named list with up to 4 named elements,
 \code{modulePath}, \code{inputPath}, \code{outputPath}, and \code{cachePath}.

@@ -4,8 +4,8 @@ utils::globalVariables(c("expectedFile", "result"))
 #'
 #' This will get the `sourceURL` for the object named.
 #'
-#' A user can give a module a different `sourceURL` without editing it:
-#' `simInit(objects = list(sourceURL = list(<objectName> = "https://...")))` replaces the
+#' A user can give a module a different `sourceURL` without editing it, with [sourceURL()]:
+#' `simInit(objects = list(<objectName> = sourceURL("https://...")))` replaces the
 #' `sourceURL` in the `expectsInput()` of every module that expects that object, and
 #' `extractURL()` returns it.
 #'
@@ -68,6 +68,37 @@ setMethod(
     io[wh, ]$sourceURL
   }
 )
+
+#' Give a module input a different `sourceURL`
+#'
+#' Used in `simInit(objects = )` in place of an object, named by the object, like
+#' `expectsInput("ecoregionLayer", sourceURL = )` in a module's metadata:
+#' `simInit(objects = list(ecoregionLayer = sourceURL("https://...")))`. It replaces the
+#' `sourceURL` of `ecoregionLayer` in the `expectsInput()` of every module that expects it,
+#' for this run; the module files are not changed. The module still makes the object itself,
+#' usually in `.inputObjects` with `reproducible::prepInputs(url = extractURL("ecoregionLayer"))`.
+#' Only a module that gets its URL with [extractURL()] sees the new one. The `sourceURL` is
+#' part of the cache key, so a cached `.inputObjects` re-runs with a new one.
+#'
+#' @param url A single character string: the URL.
+#'
+#' @return `url`, with class `"spadesSourceURL"`, which `simInit()` recognises.
+#'
+#' @export
+#' @seealso [extractURL()], [expectsInput()]
+#' @examples
+#' sourceURL("https://example.org/ecoregions.zip")
+sourceURL <- function(url) {
+  if (!is.character(url) || length(url) != 1 || is.na(url))
+    stop("sourceURL() takes one URL, as a character string.", call. = FALSE)
+  structure(url, class = "spadesSourceURL")
+}
+
+#' @export
+print.spadesSourceURL <- function(x, ...) {
+  cat("sourceURL:", unclass(x), "\n")
+  invisible(x)
+}
 
 #' Calculate checksum for a module's data files
 #'

@@ -1,7 +1,7 @@
-## simInit(objects = list(sourceURL = list(<objectName> = <url>))) replaces the sourceURL in the
+## simInit(objects = list(<objectName> = sourceURL(<url>))) replaces the sourceURL in the
 ## modules' expectsInput() metadata (#239)
 
-test_that("objects$sourceURL replaces a module's expectsInput() sourceURL", {
+test_that("sourceURL() in objects replaces a module's expectsInput() sourceURL", {
   testInit()
   modPath <- file.path(tmpdir, "modules")
   writeMod <- function(name, xURL) {
@@ -36,29 +36,40 @@ doEvent.%1$s <- function(sim, eventTime, eventType) invisible(sim)
   expect_identical(sim$seen_modB[["x"]], "https://moduleB.example/x")
 
   ## given: every module that expects x gets the new URL; y keeps the module's
-  sim <- run(list(sourceURL = list(x = "https://user.example/x")))
+  sim <- run(list(x = sourceURL("https://user.example/x")))
   expect_identical(sim$seen_modA, c(x = "https://user.example/x", y = "https://module.example/y"))
   expect_identical(sim$seen_modB[["x"]], "https://user.example/x")
-  ## in the metadata, not an object
-  expect_null(sim$sourceURL)
-  expect_false("sourceURL" %in% sim$.userSuppliedObjNames)
+  ## in the metadata, not an object: x is still the module's to make
+  expect_false("x" %in% sim$.userSuppliedObjNames)
+  expect_false(inherits(sim$x, "spadesSourceURL"))
+
   io <- moduleInputs("modA", modPath)  # the module file is unchanged
   expect_identical(io$sourceURL[io$objectName == "x"], "https://moduleA.example/x")
   expect_identical(sim@depends@dependencies[["modA"]]@inputObjects$sourceURL[1], "https://user.example/x")
+
+  ## through `...`, and alongside an ordinary object
+  sim <- simInit(modules = c("modA", "modB"), paths = list(modulePath = modPath),
+                 x = sourceURL("https://dots.example/x"), objects = list(y = "given"))
+  expect_identical(sim$seen_modA[["x"]], "https://dots.example/x")
+  expect_identical(sim$y, "given")
 
   ## a cached .inputObjects re-runs when the URL changes: the metadata is in its cache key
   cached <- function(url)
     simInit(modules = "modA", paths = list(modulePath = modPath, cachePath = file.path(tmpdir, "cache")),
             params = list(modA = list(.useCache = ".inputObjects")),
-            objects = list(sourceURL = list(x = url)))$seen_modA[["x"]]
+            objects = list(x = sourceURL(url)))$seen_modA[["x"]]
   expect_identical(cached("https://one.example/x"), "https://one.example/x")
   expect_identical(cached("https://two.example/x"), "https://two.example/x")
 
   ## a name no module expects: a warning
-  expect_warning(run(list(sourceURL = list(z = "https://user.example/z"))), "no module expects")
+  expect_warning(run(list(z = sourceURL("https://user.example/z"))), "no module expects")
 
-  ## an object that happens to be called sourceURL, a single unnamed string, is still an object
+  ## an object called sourceURL is just an object
   sim <- run(list(sourceURL = "just a string"))
   expect_identical(sim$sourceURL, "just a string")
   expect_identical(sim$seen_modA[["x"]], "https://moduleA.example/x")
+
+  ## one URL, as a string
+  expect_error(sourceURL(c("a", "b")), "one URL")
+  expect_error(sourceURL(NA_character_), "one URL")
 })
