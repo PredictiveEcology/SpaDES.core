@@ -283,7 +283,7 @@ references:
     orcid: https://orcid.org/0000-0002-6914-8316
   year: '2026'
   doi: 10.32614/CRAN.package.Require
-  version: '>= 2.0.0'
+  version: '>= 2.2.0'
 - type: software
   title: 'rlang: Functions for Base Types and Core R and ''Tidyverse'' Features'
   notes: Imports
