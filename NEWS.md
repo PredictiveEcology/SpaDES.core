@@ -8,6 +8,8 @@
 
 ## New features
 
+* A user can give a module a different `sourceURL` without editing it, with the new `sourceURL()`: `simInit(objects = list(ecoregionLayer = sourceURL("https://...")))` replaces the `sourceURL` in the `expectsInput()` of every module that expects `ecoregionLayer`, so `extractURL()` returns it (#239). Such an element is not put in the `simList` as an object; a name no module expects gives a warning. A changed URL is in the cache key, so a cached `.inputObjects` re-runs. `extractURL()` now reads the parsed metadata instead of re-reading the module file.
+
 * New `studyAreasDefined()`, `rasterToMatchDefined()` and `objectsDefined(x, pattern)`: for a `simList` or a `setupProject()` result, a table (or, with `file`, a `.md` report) of every module's `studyArea*` / `rasterToMatch*` objects, as declared in its metadata and as assigned in its `.inputObjects`, with the conditions and the code.
 
 * `dirnamesFromSet()` names its result by replicate id, so `as.integer(names(x))` gives the replicate numbers (`"rep01"` is named `"1"`), instead of each caller parsing them from the folder names. The values are unchanged; a test comparing them with `expect_identical()` needs `unname()`.
