@@ -111,6 +111,8 @@ test_that("Plots function 2", {
 
   newModule("test", tmpdir, open = FALSE)
 
+  # a version newer than the installed one, so simInit() must stop
+  tooNew <- paste0(packageVersion("SpaDES.core")$major + 1, ".0")
   # Sept 18 2018 -- Changed to use "seconds" -- better comparison with simple loop
   cat(file = file.path(tmpdir, "test", "test.R"), '
     defineModule(sim, list(
@@ -125,7 +127,7 @@ test_that("Plots function 2", {
     timeunit = "year",
     citation = list("citation.bib"),
     documentation = list("README.md", "test.Rmd"),
-    reqdPkgs = list("SpaDES.core (>= 3.0)", "SpaDES.core (>= 3.3)", "SpaDES.core (>= 1.0)"),
+    reqdPkgs = list("SpaDES.core (>= 3.0)", "SpaDES.core (>= ', tooNew, ')", "SpaDES.core (>= 1.0)"),
     parameters = rbind(
     ),
     inputObjects = bindrows(
@@ -147,7 +149,7 @@ test_that("Plots function 2", {
         ggplot2::ggplot(d, ggplot2::aes(a)) +
         ggplot2::geom_histogram(bins = bins, ...)
       }
-', fill = TRUE)
+', fill = TRUE, sep = "")
   expect_error({
     sim <- simInit(modules = "test", paths = list(modulePath = tmpdir, outputPath = file.path(tmpdir, "outputs")),
                    times = list(start = 0, end = 10, timeunit = "year"))

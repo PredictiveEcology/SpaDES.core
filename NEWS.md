@@ -1,7 +1,8 @@
-# SpaDES.core (development version)
+# SpaDES.core 3.3.0
 
 ## Dependency changes
 
+* `reproducible` now needs to be at least version 3.3.0.
 * SpaDES.core needs R >= 4.3, as before; a check on R 4.3 now runs on every change. The code used base R's `%||%`, which only exists from R 4.4, so the code checks, event flow and `Plots()` failed on R 4.3 with "could not find function \"%||%\"" (the released version too). It now imports `%||%` from rlang, which is the same function.
 * `Require` now needs to be at least version 2.0.0 (was 1.0.1).
 * `quickPlot` is no longer a dependency (only in Suggests, for a test). `library(SpaDES.core)` no longer attaches it, so a module or script that calls `Plot()` or `clearPlot()` must list `quickPlot` in its `reqdPkgs` or load it itself. For now, `simInit()` does this for a module that uses quickPlot (calls `Plot()`, `clearPlot()`, `setColors<-` and others, or anything as `quickPlot::`) without listing it: it adds `quickPlot` to that module's `reqdPkgs` and warns once per module per session. This will be removed in a future version. The `.parseElems()` method for `simList` is removed. A new, simple `Plot()` draws every spatial object in a `simList` with `terra::plot()`; for any other object it passes the call to `quickPlot::Plot()` (if installed) or `terra::plot()`. `Plots(usePlot = TRUE)` and `options(spades.PlotsUsePlot = TRUE)` are deprecated and ignored, with a warning; `Plots()` draws spatial objects with `terra::plot()`. `moduleDiagram()` and `moduleGraph()` draw with `plot()` (`title` becomes `main`). `getMapPath()` now copies sample maps shipped with SpaDES.core.
