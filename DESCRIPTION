@@ -38,7 +38,7 @@ Imports:
     lobstr,
     methods,
     qs2,
-    Require (>= 2.0.0),
+    Require (>= 2.2.0),
     rlang,
     stats,
     terra (>= 1.7-46),
