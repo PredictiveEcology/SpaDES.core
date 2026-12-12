@@ -154,3 +154,37 @@ test_that("absolutizePaths can handle multiple paths", {
 
   expect_equivalent(sapply(out, length), c(1, 1, 2, 1, 1, 1, 1))
 })
+
+test_that("setPaths(): terraPath and rasterPath defaults follow a new scratchPath", {
+  skip_if_not_installed("terra")
+  testInit()
+  oldPaths <- getPaths()
+  oldTerraTmp <- terra::terraOptions(print = FALSE)$tempdir
+  on.exit({
+    do.call(setPaths, append(oldPaths, list(silent = TRUE)))
+    terra::terraOptions(tempdir = oldTerraTmp)
+  }, add = TRUE)
+
+  newScratch <- file.path(tmpdir, "newScratch")
+  setPaths(scratchPath = newScratch, silent = TRUE)
+  expect_equal(normPath(getPaths()$scratchPath), normPath(newScratch))
+  expect_equal(normPath(getPaths()$terraPath), normPath(file.path(newScratch, "terra")))
+  expect_equal(normPath(terra::terraOptions(print = FALSE)$tempdir),
+               normPath(file.path(newScratch, "terra")))
+  expect_equal(normPath(getOption("rasterTmpDir")), normPath(file.path(newScratch, "raster")))
+  expect_true(dir.exists(file.path(newScratch, "terra")))
+
+  ## explicit terraPath and rasterPath are used as given
+  explicitTerra <- file.path(tmpdir, "myTerra")
+  explicitRaster <- file.path(tmpdir, "myRaster")
+  setPaths(scratchPath = file.path(tmpdir, "other"), terraPath = explicitTerra,
+           rasterPath = explicitRaster, silent = TRUE)
+  expect_equal(normPath(terra::terraOptions(print = FALSE)$tempdir), normPath(explicitTerra))
+  expect_equal(normPath(getOption("rasterTmpDir")), normPath(explicitRaster))
+
+  ## no scratchPath given: unchanged, under the current scratchPath option
+  setPaths(scratchPath = newScratch, silent = TRUE)
+  setPaths(silent = TRUE)
+  expect_equal(normPath(terra::terraOptions(print = FALSE)$tempdir),
+               normPath(file.path(newScratch, "terra")))
+})
