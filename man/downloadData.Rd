@@ -93,11 +93,15 @@ run \code{downloadData} on}
 Invisibly, a list of downloaded files.
 }
 \description{
+Deprecated: a module should get its data in \code{.inputObjects} with
+\code{\link[reproducible:prepInputs]{reproducible::prepInputs()}}, which \code{\link[=simInit]{simInit()}} runs. \code{downloadData} cannot know
+about data a module gets that way, so it cannot promise to get everything a module needs.
+}
+\details{
 Download external data for a module if not already present in the module
 directory, or if there is a checksum mismatch indicating that the file is not
 the correct one.
-}
-\details{
+
 \code{downloadData} requires a checksums file to work, as it will only download
 the files specified therein. Hence, module developers should make sure they
 have manually downloaded all the necessary data and ran \code{checksums} to

@@ -41,6 +41,12 @@
 
   # Create active binding for "Paths"
   pkgEnv <- parent.env(environment())
+
+  ## the environment holding an interrupted simList (savedSimEnv()); made at load time so that it is
+  ## not built into the lazy-load database (see the note at .savedSimEnv)
+  svd <- new.env(parent = pkgEnv)
+  svd$.sim <- list() ## placeholder for future simList
+  assign(".savedSimEnv", svd, envir = pkgEnv)
   rm("Paths", envir = pkgEnv)
   makeActiveBinding(sym = "Paths", fun = function() .paths(), env = pkgEnv)
 

@@ -25,7 +25,10 @@
     ## reproducible::useDBI() emits this at verboseLevel=0 (i.e., even when
     ## reproducible.verbose=0) when DBI/RSQLite isn't available or disabled.
     "Using DBI backend",
-    "Using non-DBI backend"
+    "Using non-DBI backend",
+    ## base::require() on the template module's reqdPkgs (ggplot2), which is not installed when
+    ## Suggests are not
+    "Loading required package"
   )
   mess <- testthat::capture_messages(utils::capture.output(force(expr)))
   unknown <- mess[!Reduce("|", lapply(knownPatterns, function(p) grepl(p, mess)))]
@@ -61,7 +64,7 @@ test_that(".useCacheArgs splices a fixed cacheId into the per-event Cache call",
   try(reproducible::clearCache(x = tmpCache, ask = FALSE), silent = TRUE)
   mySim <- suppressMessages(do.call(simInit, args))
 
-  .expectNoUnknownMessages(spades(mySim, debug = FALSE, .plotInitialTime = NA))
+  .expectNoUnknownMessages(spades(mySim, debug = FALSE, .plots = NA))
 
   cache <- reproducible::showCache(tmpCache, cacheId = fixedKey, verbose = -1)
   expect_true(NROW(cache) > 0,
@@ -90,7 +93,7 @@ test_that(".useCacheArgs absent falls through to default per-event Cache args", 
   try(reproducible::clearCache(x = tmpCache, ask = FALSE), silent = TRUE)
   mySim <- suppressMessages(do.call(simInit, args))
 
-  .expectNoUnknownMessages(spades(mySim, debug = FALSE, .plotInitialTime = NA))
+  .expectNoUnknownMessages(spades(mySim, debug = FALSE, .plots = NA))
 
   cache <- reproducible::showCache(tmpCache,
                                    userTags = "eventType:init",
@@ -124,7 +127,7 @@ test_that(".useCacheArgs splices arbitrary Cache args (userTags) per event", {
   try(reproducible::clearCache(x = tmpCache, ask = FALSE), silent = TRUE)
   mySim <- suppressMessages(do.call(simInit, args))
 
-  .expectNoUnknownMessages(spades(mySim, debug = FALSE, .plotInitialTime = NA))
+  .expectNoUnknownMessages(spades(mySim, debug = FALSE, .plots = NA))
 
   cache <- reproducible::showCache(tmpCache, userTags = customTag, verbose = -1)
   expect_true(NROW(cache) > 0,
@@ -160,7 +163,7 @@ test_that(".useCacheArgs evaluates quoted entries at the splice site", {
 
   try(reproducible::clearCache(x = tmpCache, ask = FALSE), silent = TRUE)
   mySim <- suppressMessages(do.call(simInit, args))
-  .expectNoUnknownMessages(spades(mySim, debug = FALSE, .plotInitialTime = NA))
+  .expectNoUnknownMessages(spades(mySim, debug = FALSE, .plots = NA))
 
   cache <- reproducible::showCache(tmpCache, cacheId = "quoted_v1", verbose = -1)
   expect_true(NROW(cache) > 0,
@@ -207,12 +210,7 @@ test_that(".useCacheArgs evaluates quoted entries on the .inputObjects path with
               info = "Quoted .useCacheArgs on .inputObjects must be eval'd with module context")
 })
 
-test_that(".useCacheArgs is excluded from the per-module cache digest", {
-  ## The grep("useCache", .knownDotParams) at simulation-spades.R:2367 should
-  ## auto-include .useCacheArgs in paramsDontCacheOn now that .useCacheArgs is
-  ## in .knownDotParams (helpers.R).
-  paramsDontCacheOn <- grep("useCache",
-                            SpaDES.core:::.knownDotParams, value = TRUE)
-  expect_true(".useCacheArgs" %in% paramsDontCacheOn)
-  expect_true(".useCache"     %in% paramsDontCacheOn)
+test_that(".useCacheArgs and .useCloud are excluded from the per-module cache digest", {
+  expect_true(all(c(".useCache", ".useCacheArgs", ".useCloud") %in%
+                    SpaDES.core:::paramsDontCacheOn))
 })

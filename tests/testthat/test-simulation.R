@@ -30,10 +30,6 @@ test_that("simulation runs with new Cache chaining", {
     c(".inputObjects", "init",  "stats", "burn", "move")
   )
 
-  me <- chainingEnv(getOption("reproducible.cachePath"))
-  me$eventCachingDF <- NULL # make sure it is empty
-
-
   mess <- mySims <- test <- testEvalPostEvent <- list()
   opts11 <- list()
   op1 <- getOption("spades.evalPostEvent")
@@ -49,8 +45,8 @@ test_that("simulation runs with new Cache chaining", {
       mess[[iter]] <-
         capture_messages(mySims[[iter]] <- simInit(times, params, modules,
                                                    objects = list(), paths) |>
-                           spades(debug = TRUE, .plotInitialTime = NA))
-      test[[iter]] <- grep("cacheId passed to override", mess[[iter]])
+                           spades(debug = TRUE, .plots = NA))
+      test[[iter]] <- grep("Using cacheChaining \\.\\.\\.|cacheChaining: restored", mess[[iter]])
       testEvalPostEvent[[iter]] <- length(grep("ThisMess", mess[[iter]])) ==
         (NROW(completed(mySims[[iter]])) -
            length(modules(mySims[[iter]])) +  # rm all 3 .inputObjects
@@ -78,7 +74,7 @@ test_that("simulation runs with new Cache chaining", {
   times <- list(start = 0.0, end = 0, timeunit = "year")
   messy <- capture_messages(si <- simInit(times, params, modules,
                                              objects = list(), paths) |>
-                     spades(debug = TRUE, .plotInitialTime = NA))
+                     spades(debug = TRUE, .plots = NA))
   expect_true(is(.pkgEnv$gg, "gg"))
   rm(list = "gg", envir = SpaDES.core:::.pkgEnv)
 
@@ -103,10 +99,10 @@ test_that("simulation runs with simInit and spades with set.seed; events arg", {
 
   set.seed(123)
   mySim <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA)
+    spades(debug = FALSE, .plots = NA)
   set.seed(123)
   mySim2 <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA)
+    spades(debug = FALSE, .plots = NA)
 
   ## simtime
   expect_equivalent(time(mySim), 1.0)
@@ -121,25 +117,25 @@ test_that("simulation runs with simInit and spades with set.seed; events arg", {
 
   set.seed(123)
   mySimEvent <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA, events = "init")
+    spades(debug = FALSE, .plots = NA, events = "init")
   expect_true(all(c(".inputObjects", "init") %in% completed(mySimEvent)$eventType))
   expect_true(max(events(mySimEvent)$eventTime) <= end(mySimEvent)) # didn't schedule next event
 
 
   eventTypes <- c("init", "burn")
   mySimEvent2 <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA, events = eventTypes)
+    spades(debug = FALSE, .plots = NA, events = eventTypes)
   expect_true(all(eventTypes %in% completed(mySimEvent2)$eventType))
 
   eventTypes <- c()
   mySimEvent3 <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA, events = eventTypes)
+    spades(debug = FALSE, .plots = NA, events = eventTypes)
   expect_true(all(eventTypes %in% completed(mySimEvent3)$eventType))
   expect_true(identical(completed(mySimEvent3)[, 1:4], completed(mySim)[, 1:4]))
 
   eventTypes <- c("nothing")
   mySimEvent4 <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA, events = eventTypes)
+    spades(debug = FALSE, .plots = NA, events = eventTypes)
   expect_true(NROW(completed(mySimEvent4)) == length(modules)) # only .inputObjects completed
   expect_true(all(c(".inputObjects", "init") %in% completed(mySimEvent)$eventType))
 
@@ -147,7 +143,7 @@ test_that("simulation runs with simInit and spades with set.seed; events arg", {
                      fireSpread = c("init", "burn")
   )
   mySimEvent5 <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA, events = eventTypes)
+    spades(debug = FALSE, .plots = NA, events = eventTypes)
   expect_true(all(unique(unlist(eventTypes)) %in% completed(mySimEvent5)$eventType))
   expect_true(!all("stats" %in% completed(mySimEvent5)$eventType))
 
@@ -156,13 +152,13 @@ test_that("simulation runs with simInit and spades with set.seed; events arg", {
                      fireSpread = c("initial", "burn")
   )
   mySimEvent6 <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA, events = eventTypes)
+    spades(debug = FALSE, .plots = NA, events = eventTypes)
   expect_true(all("randomLandscapes" %in% completed(mySimEvent6)$moduleName))
   expect_true(sum("fireSpread" %in% completed(mySimEvent6)$moduleName) == 1) # only .inputObjects; didn't run any fireSpread events b/c misspelled
   expect_true(all("fireSpread" %in% events(mySimEvent6)$moduleName)) # didn't run any fireSpread events b/c misspelled
 
   mySimEvent7 <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA, events = eventTypes, cache = TRUE)
+    spades(debug = FALSE, .plots = NA, events = eventTypes, cache = TRUE)
   compped <- completed(mySimEvent7)
   compped <- compped[!compped$eventType %in% ".inputObjects"]
   expect_true(all("randomLandscapes" %in% compped$moduleName))
@@ -170,7 +166,7 @@ test_that("simulation runs with simInit and spades with set.seed; events arg", {
   expect_true(all("fireSpread" %in% events(mySimEvent7)$moduleName)) # didn't run any fireSpread events b/c misspelled
 
   mySimEvent8 <- simInit(times, params, modules, objects = list(), paths) |>
-    spades(debug = FALSE, .plotInitialTime = NA, events = eventTypes, cache = TRUE)
+    spades(debug = FALSE, .plots = NA, events = eventTypes, cache = TRUE)
   compped <- completed(mySimEvent8)
   compped <- compped[!compped$eventType %in% ".inputObjects"]
   expect_true(all("randomLandscapes" %in% compped$moduleName))
@@ -178,7 +174,7 @@ test_that("simulation runs with simInit and spades with set.seed; events arg", {
   expect_true(all("fireSpread" %in% events(mySimEvent8)$moduleName)) # didn't run any fireSpread events b/c misspelled
 
   mySimEvent9 <- simInitAndSpades(times, params, modules, objects = list(), paths,
-                        debug = FALSE, .plotInitialTime = NA, events = "init")
+                        debug = FALSE, .plots = NA, events = "init")
   compped <- completed(mySimEvent9)
   compped <- compped[!compped$eventType %in% ".inputObjects"]
   expect_true(all("init" == compped$eventType))
@@ -187,7 +183,7 @@ test_that("simulation runs with simInit and spades with set.seed; events arg", {
   # Test times
   #  Set end time to WAY after the init events
   mySimEvent10 <- simInitAndSpades(times = list(start = 0, end = 10), params, modules, objects = list(), paths,
-                                  debug = FALSE, .plotInitialTime = NA, events = "init")
+                                  debug = FALSE, .plots = NA, events = "init")
   compped <- completed(mySimEvent10)
   compped <- compped[!compped$eventType %in% ".inputObjects"]
   expect_true(time(mySimEvent10) == end(mySimEvent10)) # it is at 10, the end
@@ -223,6 +219,34 @@ test_that("simulation runs with simInit and spades with set.seed; events arg", {
   expect_true(all(file.exists(outputs(mySimEvent12Out)$file[outputs(mySimEvent12Out)$saved])))
 })
 
+test_that(".seed sets the event seed and restores the session RNG stream after", {
+  skip_on_cran()
+  testInit(sampleModReqdPkgs)
+
+  runSeeded <- function(seed, nx = 20) {
+    params <- list(randomLandscapes = list(.plotInitialTime = NA, .plotInterval = NA,
+                                           nx = nx, ny = 20, .seed = list(init = seed)))
+    sim <- simInit(times = list(start = 0, end = 0), modules = "randomLandscapes",
+                   params = params, paths = list(modulePath = getSampleModules(tmpdir)))
+    set.seed(1)
+    if (nx == 0) { # init errors
+      expect_error(spades(sim, debug = FALSE))
+      return(list(nextDraw = runif(1)))
+    }
+    sim <- spades(sim, debug = FALSE)
+    list(map = terra::values(sim$landscape), nextDraw = runif(1))
+  }
+  a <- runSeeded(321)
+  b <- runSeeded(321)
+  c <- runSeeded(999)
+  expect_identical(a$map, b$map)
+  expect_false(identical(a$map, c$map))
+  ## after the event, the session stream no longer depends on the event seed
+  expect_identical(a$nextDraw, c$nextDraw)
+  ## ... also when the seeded event errors
+  expect_identical(runSeeded(321, nx = 0)$nextDraw, runSeeded(999, nx = 0)$nextDraw)
+})
+
 test_that("spades calls - diff't signatures", {
   testInit(sampleModReqdPkgs, verbose = TRUE)
 
@@ -231,23 +255,23 @@ test_that("spades calls - diff't signatures", {
   opts <- withr::local_options(spades.saveSimOnExit = FALSE)
   expect_message(spades(a, debug = TRUE), "eventTime")
   expect_silent(expect_message(spades(a, debug = FALSE), "DTthreads"))
-  expect_silent(expect_message(spades(a, debug = FALSE, .plotInitialTime = NA), "DTthreads"))
+  expect_silent(expect_message(spades(a, debug = FALSE, .plots = NA), "DTthreads"))
   expect_silent(expect_message(spades(a, debug = FALSE, .saveInitialTime = NA), "DTthreads"))
   opts <- options(opts)
-  expect_message(spades(a, debug = TRUE, .plotInitialTime = NA), "eventTime")
+  expect_message(spades(a, debug = TRUE, .plots = NA), "eventTime")
   expect_message(spades(a, debug = TRUE, .saveInitialTime = NA), "eventTime")
-  expect_equivalent(capture_output(spades(a, debug = "current", .plotInitialTime = NA)),
-                    capture_output(spades(a, debug = TRUE, .plotInitialTime = NA)))
+  expect_equivalent(capture_output(spades(a, debug = "current", .plots = NA)),
+                    capture_output(spades(a, debug = TRUE, .plots = NA)))
 
   if (requireNamespace("logging", quietly = TRUE)) {
-    expect_message(spades(Copy(a), debug = list(debug = list("current", "events")), .plotInitialTime = NA),
+    expect_message(spades(Copy(a), debug = list(debug = list("current", "events")), .plots = NA),
                    "eventTime *moduleName *eventType *eventPriority")
   } else {
-    expect_message(spades(Copy(a), debug = list(debug = list("current", "events")), .plotInitialTime = NA),
+    expect_message(spades(Copy(a), debug = list(debug = list("current", "events")), .plots = NA),
                    "eventTime *moduleName *eventType *eventPriority")
   }
-  expect_message(spades(a, debug = c("current", "events"), .plotInitialTime = NA), "moduleName")
-  expect_message(spades(a, debug = "simList", .plotInitialTime = NA), "Completed Events")
+  expect_message(spades(a, debug = c("current", "events"), .plots = NA), "moduleName")
+  expect_message(spades(a, debug = "simList", .plots = NA), "Completed Events")
 
   ## Note: progress = "text" is intentionally not exercised here. Both
   ## R/progress.R:5 and R/simulation-simInit.R:657 short-circuit the progress
@@ -285,7 +309,7 @@ test_that("spades calls - diff't signatures", {
   for (i in 1:2) {
     a <- simInit(times, params, modules, paths = paths)
     paths(a)$cachePath <- file.path(tempdir(), "cache") |> checkPath(create = TRUE)
-    assign(paste0("st", i), system.time(spades(a, cache = TRUE, .plotInitialTime = NA)))
+    assign(paste0("st", i), system.time(spades(a, cache = TRUE, .plots = NA)))
   }
   params1 <- list(
     .globals = list(burnStats = "npixelsburned", stackName = "landscape"),
@@ -315,6 +339,21 @@ test_that("simInit with R subfolder scripts", {
     if (is.environment(mySim@.xData$.mods[[x]])) ls(envir = mySim@.xData$.mods[[x]], all.names = TRUE)
   })), pattern = "^a$")) == 1)
   expect_true(mySim@.xData$.mods$child1$a(2) == 3) # Fns
+})
+
+test_that("a module R/ file may call globalVariables() at top level", {
+  testInit()
+
+  ## the R CMD check idiom for a module that can become a package (convertToPackage);
+  ## it used to try to change the locked SpaDES.core namespace and stop simInit
+  newModule("child1", ".", open = FALSE)
+  cat(file = file.path("child1", "R", "globals.R"),
+      'globalVariables(c("col1", "col2"))',
+      'utils::globalVariables("col3")',
+      "a <- function(x) x + 1", sep = "\n")
+  expect_no_error(mySim <- simInit(modules = "child1", paths = list(modulePath = tmpdir)))
+  expect_identical(mySim@.xData$.mods$child1$a(2), 3)
+  expect_false(exists(".packageName", envir = mySim@.xData$.mods$child1, inherits = FALSE))
 })
 
 test_that("simInit with .globals but no modules does not error (#empty-deps)", {
@@ -616,6 +655,23 @@ test_that("conflicting function types", {
   expect_false(any(unlist(lapply(x1, function(v) grepl("  |\n", v)))))
   x1 <- moduleOutputs(m, dirname(dirname(fileName)))
   expect_false(any(unlist(lapply(x1, function(v) grepl("  |\n", v)))))
+})
+
+test_that("module code checks note a function defined with `=`", {
+  testInit(sampleModReqdPkgs, smcc = TRUE)
+
+  m <- "child5"
+  newModule(m, tmpdir, open = FALSE)
+  fileName <- file.path(tmpdir, m, paste0(m, ".R"))
+  xxx <- readLines(fileName)
+  i <- grep(paste0("^doEvent\\.", m, " (<-|=) function"), xxx)
+  expect_length(i, 1L)
+  xxx[i] <- sub(" <- function", " = function", xxx[i])
+  writeLines(xxx, fileName)
+
+  mm <- capture_messages(simInit(paths = list(modulePath = tmpdir), modules = m))
+  expect_true(any(grepl(paste0(m, ": module code: doEvent\\.", m, " \\(line ", i,
+                               "\\) is defined with `=`"), mm)))
 })
 
 test_that("scheduleEvent with NA logical in a non-standard parameter", {
@@ -942,7 +998,7 @@ test_that("debug using logging", {
     mess2 <- capture.output(type = "output", {
       mySim2 <- spades(Copy(mySim),
                        debug = list("console" = list(level = 10), debug = 1),
-                       .plotInitialTime = NA)
+                       .plots = NA)
     })
   })
   expect_false(any(grepl("total elpsd", mess1))) # using new mechanism console
@@ -957,7 +1013,7 @@ test_that("debug using logging", {
                        debug = list("console" = list(level = 5),
                                     "file" = list(file = tmpfile),
                                     debug = 1),
-                       .plotInitialTime = NA)
+                       .plots = NA)
     })
   })
 
@@ -971,7 +1027,7 @@ test_that("debug using logging", {
   logging::logReset()
   mess1 <- capture_messages({
     mess2 <- capture.output(type = "output", {
-      mySim2 <- spades(Copy(mySim), debug = 1, .plotInitialTime = NA)
+      mySim2 <- spades(Copy(mySim), debug = 1, .plots = NA)
     })
   })
   expect_false(file.exists(tmpfile))
@@ -985,7 +1041,7 @@ test_that("debug using logging", {
       suppressMessages({
         mySim2 <- spades(Copy(mySim),
                          debug = list("console" = list(level = "INFO"), debug = 1),
-                         .plotInitialTime = NA)
+                         .plots = NA)
       })
     })
   })
@@ -995,7 +1051,7 @@ test_that("debug using logging", {
   mess1 <- capture_messages({
     mess2 <- capture.output(type = "output", {
       suppressMessages({
-        mySim2 <- spades(Copy(mySim), debug = 1, .plotInitialTime = NA)
+        mySim2 <- spades(Copy(mySim), debug = 1, .plots = NA)
       })
     })
   })

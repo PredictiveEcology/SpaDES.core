@@ -3,6 +3,7 @@
 S3method(.unwrap,.moduleDeps)
 S3method(.unwrap,.simDeps)
 S3method(.unwrap,simList)
+S3method(.unwrap,spadesPortableRun)
 S3method(.wrap,.moduleDeps)
 S3method(.wrap,.simDeps)
 S3method(.wrap,simList)
@@ -13,9 +14,11 @@ S3method(end,simList)
 S3method(makeMemoisable,simList)
 S3method(objSize,simList)
 S3method(rasterCreate,default)
+S3method(reproducible::urlLog,simList)
 S3method(start,simList)
 S3method(time,simList)
 S3method(unmakeMemoisable,simList_)
+S3method(utils::.DollarNames,simList)
 export("G<-")
 export("P<-")
 export("cachePath<-")
@@ -61,10 +64,12 @@ export(.parseModulePartial)
 export(.paths)
 export(.quickCheck)
 export(.saveFileExtensions)
+export(DESCRIPTIONfromModule)
 export(G)
 export(P)
 export(POM)
 export(Paths)
+export(Plot)
 export(Plots)
 export(anyPlotting)
 export(append_attr)
@@ -101,6 +106,7 @@ export(depends)
 export(depsEdgeList)
 export(depsGraph)
 export(dhour)
+export(dirnamesFromSet)
 export(dmin)
 export(dmonth)
 export(dmonths)
@@ -133,10 +139,12 @@ export(getPaths)
 export(getSampleModules)
 export(globals)
 export(inSeconds)
+export(includeModuleEventFlow)
 export(inputArgs)
 export(inputObjects)
 export(inputPath)
 export(inputs)
+export(kableModuleObjects)
 export(loadFiles)
 export(loadSimList)
 export(logPath)
@@ -145,8 +153,11 @@ export(memoryUse)
 export(memoryUseThisSession)
 export(minTimeunit)
 export(moduleCodeFiles)
+export(moduleCoverage)
 export(moduleDefaults)
 export(moduleDiagram)
+export(moduleEventFigures)
+export(moduleEventFlow)
 export(moduleGraph)
 export(moduleInputs)
 export(moduleMetadata)
@@ -154,6 +165,9 @@ export(moduleObjects)
 export(moduleOutputs)
 export(moduleParams)
 export(modulePath)
+export(moduleReqdPkgs)
+export(moduleRmdToVignette)
+export(moduleSource)
 export(moduleVersion)
 export(modules)
 export(newModule)
@@ -167,6 +181,7 @@ export(newProjectCode)
 export(noEventWarning)
 export(objectDiagram)
 export(objectSynonyms)
+export(objectsDefined)
 export(objs)
 export(openModules)
 export(outputArgs)
@@ -175,6 +190,7 @@ export(outputObjects)
 export(outputPath)
 export(outputs)
 export(packages)
+export(padYears)
 export(paddedFloatToChar)
 export(paramCheckOtherMods)
 export(parameters)
@@ -184,10 +200,13 @@ export(progressInterval)
 export(progressType)
 export(rasterCreate)
 export(rasterPath)
+export(rasterToMatchDefined)
 export(rasterToMemory)
 export(registerOutputs)
 export(remoteFileSize)
+export(repFiles)
 export(reqdPkgs)
+export(resolveSimYears)
 export(restartOrSimInitAndSpades)
 export(restartR)
 export(restartSimInit)
@@ -214,7 +233,12 @@ export(spades2)
 export(spadesOptions)
 export(spadesTimes)
 export(start)
+export(startEnd)
+export(stoppedAt)
+export(studyAreasDefined)
+export(suggestModules)
 export(suppliedElsewhere)
+export(tagReplicate)
 export(terraPath)
 export(times)
 export(timeunit)
@@ -253,7 +277,6 @@ exportMethods("progressType<-")
 exportMethods("rasterPath<-")
 exportMethods("scratchPath<-")
 exportMethods("terraPath<-")
-exportMethods("time<-")
 exportMethods("times<-")
 exportMethods("timeunit<-")
 exportMethods(.addChangedAttr)
@@ -261,14 +284,12 @@ exportMethods(.addTagsToOutput)
 exportMethods(.cacheMessage)
 exportMethods(.callingModuleName)
 exportMethods(.checkCacheRepo)
-exportMethods(.parseElems)
 exportMethods(.preDigestByClass)
 exportMethods(.prepareOutput)
 exportMethods(.robustDigest)
 exportMethods(.tagsByClass)
 exportMethods(Copy)
 exportMethods(G)
-exportMethods(Plot)
 exportMethods(append_attr)
 exportMethods(cachePath)
 exportMethods(checkObject)
@@ -313,6 +334,7 @@ exportMethods(moduleMetadata)
 exportMethods(moduleOutputs)
 exportMethods(moduleParams)
 exportMethods(modulePath)
+exportMethods(moduleReqdPkgs)
 exportMethods(moduleVersion)
 exportMethods(newModule)
 exportMethods(newModuleCode)
@@ -349,6 +371,7 @@ import(igraph)
 import(methods)
 importFrom(Require,
   Require,
+  extractPkgName,
   extractVersionNumber,
   getCRANrepos,
   invertList,
@@ -409,20 +432,13 @@ importFrom(qs2,
   qs_read,
   qs_save
 )
-importFrom(quickPlot,
-  .objectNames,
-  .parseElems,
-  Plot,
-  clearPlot,
-  gpar
-)
 importFrom(reproducible,
   .addChangedAttr,
   .addTagsToOutput,
   .cacheMessage,
-  .cacheMessageObjectToRetrieve,
   .checkCacheRepo,
   .file.move,
+  .filebackedPath,
   .grepSysCalls,
   .objSizeWithTry,
   .orderDotsUnderscoreFirst,
@@ -436,7 +452,6 @@ importFrom(reproducible,
   .whereInStack,
   .wrap,
   Cache,
-  CacheStorageDir,
   Checksums,
   Copy,
   Filenames,
@@ -445,11 +460,9 @@ importFrom(reproducible,
   checkPath,
   clearCache,
   compareNA,
-  extractFromCache,
   getRelative,
   keepCache,
   linkOrCopy,
-  loadFromCache,
   makeMemoisable,
   makeRelative,
   messageCache,
@@ -457,6 +470,7 @@ importFrom(reproducible,
   messageDF,
   normPath,
   objSize,
+  padYears,
   paddedFloatToChar,
   remapFilenames,
   showCache,
@@ -466,6 +480,7 @@ importFrom(reproducible,
   updateFilenameSlots
 )
 importFrom(rlang,
+  "%||%",
   as_label,
   env_binding_are_lazy,
   is_quosure
@@ -479,6 +494,7 @@ importFrom(stats,
   time
 )
 importFrom(terra,
+  "time<-",
   ext,
   inMemory,
   rast,
@@ -511,8 +527,6 @@ importFrom(utils,
   zip
 )
 importFrom(whisker,whisker.render)
-importMethodsFrom(quickPlot,.parseElems)
-importMethodsFrom(quickPlot,Plot)
 importMethodsFrom(reproducible,.addChangedAttr)
 importMethodsFrom(reproducible,.addTagsToOutput)
 importMethodsFrom(reproducible,.cacheMessage)

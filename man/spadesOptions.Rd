@@ -24,11 +24,12 @@ The following options are likely of interest to most users
 \tabular{lcl}{
 \emph{OPTION} \tab \emph{DEFAULT VALUE} \tab \emph{DESCRIPTION} \cr
 \code{spades.allowInitDuringSimInit} \tab \code{FALSE}
-\tab New feature as of \verb{SpaDES.core > 1.1.1.9001}; If set to \code{TRUE},
-\code{simInit} will evaluate the dependencies in the metadata objects and determine whether
-there are modules whose \code{init} events can be run safely prior to
-the \code{.inputObjects} of other modules, i.e., if a module's \code{expectsInput}
-is not being supplied by any other module's \code{createsOutput}.\cr
+\tab If \code{TRUE}, \code{simInit} runs the \code{init} events of some modules early,
+before the other modules work out their default inputs. This lets one
+module's default be calculated from another module's actual results,
+rather than only knowing that a result is coming. Only modules that need
+nothing from another module are run this way. See the section
+\emph{Running some init events early} below.\cr
 
 \code{spades.browserOnError} \tab \code{FALSE} \tab If \code{TRUE}, the default, then any
 error rerun the same event with \code{debugonce} called on it to allow editing
@@ -46,12 +47,43 @@ is after the error is addressed. \code{TRUE} is likely somewhat slower.\cr
 \tab The default local directory in which to cache simulation outputs.
 Default is a temporary directory (typically \verb{/tmp/RtmpXXX/SpaDES/cache}).\cr
 
+\code{spades.useCache} \tab \code{"all"}
+\tab How caching applies inside \code{\link[=simInit]{simInit()}} and \code{\link[=spades]{spades()}}. \code{"all"}: events and
+\code{.inputObjects} are cached as each module's \code{.useCache} parameter (see \link{dotParameters}) asks, and
+\code{Cache()} calls inside module code follow \code{reproducible.useCache}. \code{"eventsOnly"}:
+the \code{.useCache} events are cached (also in a \code{simInit()} nested inside an event),
+but \code{Cache()} calls inside module code are skipped. \code{"off"}: nothing is cached.
+The numbers \code{2}, \code{1} and \code{0} mean the same three, in that order.\cr
+
 \code{spades.cacheChaining} \tab \code{FALSE}
 \tab If set to \code{TRUE}, then sequential events that are cached can re-use
 their \code{digest} step. The second event will only digest the functions and
 parameters, but not objects. Every event will add a tag or remove that tag
 if it is cached or not cached, so this will not mistakenly \code{cacheChain} when
 it isn't appropriate.\cr
+
+\code{spades.cacheKeyReachable} \tab \code{FALSE}
+\tab If \code{TRUE}, a cached event's (or \code{.inputObjects}') cache key holds only the
+module parameters and module functions its code can reach: its branch of
+\verb{doEvent.<module>}, then the module functions that calls, to any depth, the
+parameters they read (\code{P(sim)$x}, \code{Par$x}, \code{P(sim, "x")},
+\code{params(sim)[[currentModule(sim)]]$x}, ...) and \code{.seed}. The module \code{version}
+and \code{reqdPkgs} are left out, as the function bodies carry code changes. When
+the code does something that cannot be read statically (\code{eval()} of code, \code{get()}
+of a computed name, \code{P(sim)} passed to a package function, ...), that event keeps
+the full key. Parameters left out keep their current values after a cache hit.
+With \code{showSimilar}, a message says what each key was narrowed to, or why not.
+Changes every narrowed event's cacheId once.\cr
+
+\code{spades.codeCheckEngine} \tab \code{"v1"}
+\tab Which module code checker \code{simInit()} uses when
+\code{spades.moduleCodeChecks} is on. \code{"v1"} is the legacy checker; \code{"v2"} is
+the structured checker behind \code{\link[=codeCheckModule]{codeCheckModule()}}, which reports findings
+as a table and honours \verb{# nolint} comments. \code{"v2"} needs \pkg{xmlparsedata}.\cr
+
+\code{spades.compressionLevel} \tab \code{1L}
+\tab The compression level \code{saveSimList()} passes to \pkg{archive} when it
+writes a \code{.tar.gz} bundle. Higher is smaller but slower.\cr
 
 \code{spades.debug} \tab \code{TRUE}
 \tab  The default debugging value \code{debug} argument in \code{spades()}.\cr
@@ -70,19 +102,37 @@ See also \code{?data.table::setDTthreads}.\cr
 will print the digest value of the \code{sim$rstLCC} after each event so a
 user can monitor its changes.\cr
 
+\code{spades.eventFlowFont} \tab \code{"Noto Sans"}
+\tab The font family of the figures that \code{\link[=eventDiagram]{eventDiagram()}} and \code{\link[=objectDiagram]{objectDiagram()}}
+draw from a module's code. If that font is not installed, the generic
+\code{"sans"} family is used.\cr
+
 \code{spades.futureEvents} \tab \code{FALSE}
 \tab  If set to \code{TRUE}, the event simulator will attempt to spawn events
 whose outputs are not needed (by other events in the \code{simList}) into a future.
 In some cases, this will speed up simulations, by running some events in parallel.
 Still VERY experimental. Use cautiously.\cr
 
+\code{spades.futurePlan} \tab \code{"callr"}
+\tab The \code{\link[future:plan]{future::plan()}} used to run the memory-use monitor started by
+\code{spades.memoryUseInterval}. Must be something other than \code{"sequential"},
+otherwise \code{spades()} errors when memory monitoring is requested. If a
+\code{future::plan()} is already set, that plan wins and this option is
+updated to match.\cr
+
 \code{spades.logPath}
-\tab Defaults to a subdirectory (\verb{logs/}) of the simulation output directory.
+\tab Defaults to a subdirectory (\verb{log/}) of the simulation output directory.
 \tab The default local directory to write simulation log files.\cr
 
 \code{spades.inputPath}
 \tab Default is a temporary directory (typically \verb{/tmp/RtmpXXX/SpaDES/inputs})
 \tab The default local directory in which to look for simulation inputs.\cr
+
+\code{spades.keepCompleted} \tab \code{TRUE}
+\tab Whether \code{spades()} records each event in the completed-event list.
+Set to \code{FALSE} for very long simulations where the bookkeeping itself
+becomes a measurable cost; \code{completed()} is then empty. See also
+\code{spades.nCompleted}.\cr
 
 \code{spades.loadReqdPkgs}
 \tab Default is \code{TRUE}
@@ -142,10 +192,14 @@ retain in the \code{completed} event queue.\cr
 \tab The default local directory in which to save simulation outputs.\cr
 
 \code{spades.plots}
-\tab The value of this will passed to \code{.plots} within every module; it will thus
-override all module parameter values for \code{.plots}. This can, e.g., be used
+\tab The value of this will be passed to \code{.plots} (see \link{dotParameters}) within every
+module; it will thus override all module parameter values for \code{.plots}. This can, e.g., be used
 to turn off all plotting.
 \tab The default is \code{NULL}, meaning accept the module-level parameter.\cr
+
+\code{spades.qsThreads} \tab \code{1L}
+\tab The number of threads \code{saveSimList()}/\code{loadSimList()} pass to
+\pkg{qs2} when reading or writing a \code{.qs} file.\cr
 
 \code{spades.recoveryMode} \tab \code{1L} \tab
 If this is a numeric greater than 0 or TRUE, then the
@@ -164,9 +218,37 @@ module's \code{.inputObjects} runs, so an interrupted \code{simInit} can be reco
 with \code{restartSimInit} (see \code{?restartSimInit}).
 There is a message which describes how to find that.\cr
 
+\code{spades.reqdPkgsAttach} \tab \code{TRUE}
+\tab Whether a module's \code{reqdPkgs} are attached (\code{library}) to the search path,
+for every module and the user's session (\code{TRUE}, the historical behaviour).
+If \code{FALSE}, they are loaded (and installed if needed) but not attached;
+instead each module's code sees the exports of its own \code{reqdPkgs}, and of the
+packages those \code{Depends} on, as a package sees its \verb{@import}s, so one module's
+packages do not affect other modules or the session. When two of a module's
+packages export the same name, the one listed later in \code{reqdPkgs} is used, as
+when attaching. Module code that relied on another module's, or the user's,
+attached packages must then use \code{pkg::fn} or list the package in its own
+\code{reqdPkgs}. \code{FALSE} is intended to become the default.\cr
+
 \code{spades.reqdPkgsDontLoad} \tab \code{NULL} \tab Specify any packages that should not
 be \emph{loaded} i.e., no \code{library} or \code{require}, but they should be installed if
 listed in a module's \code{reqdPkgs}.\cr
+
+\code{spades.restartRInterval} \tab \code{0}
+\tab How often, in simulation time units, \code{spades()} restarts R to
+reclaim leaked memory. \code{0}, the default, never restarts. See
+\code{\link[=restartR]{restartR()}}.\cr
+
+\code{spades.restartR.clearFiles} \tab \code{TRUE}
+\tab Whether \code{\link[=restartR]{restartR()}} deletes the temporary files it wrote to carry
+state across the restart. Set to \code{FALSE} to keep them for debugging.\cr
+
+\code{spades.restartR.RDataFilename} \tab \code{"sim_restartR.RData"}
+\tab The filename \code{\link[=restartR]{restartR()}} saves the \code{simList} to before restarting.\cr
+
+\code{spades.restartR.restartDir} \tab \code{file.path(tempdir(), "SpaDES", "outputs")}
+\tab The directory \code{\link[=restartR]{restartR()}} writes that file into. See
+\code{?restartR} for how this interacts with \code{outputPath}.\cr
 
 \code{spades.saveFileExtensions} \tab \code{NULL} \tab
 a \code{data.frame} with 3 columns, \code{exts}, \code{fun}, and \code{package} indicating which
@@ -176,6 +258,11 @@ using the \code{outputs} mechanism for saving files during a \code{spades} call.
 Then specify e.g.,
 \code{simInit(outputs = data.frame(objectName = "caribou", fun = "st_write", package = "sf"))}
 \cr
+
+\code{spades.saveSimOnExit} \tab \code{TRUE}
+\tab Whether, when an event throws an error, \code{simInit()}/\code{spades()} save
+the \code{simList} so it can be recovered instead of lost. Works together with
+\code{spades.recoveryMode}.\cr
 
 \code{spades.scratchPath} \tab \code{file.path(tempdir(), "SpaDES", "scratch")})
 \tab The default local directory where transient files from modules and data will written.
@@ -219,4 +306,57 @@ identified as being required, these will be installed if missing, only if
 packages are not available.\cr
 
 }
+}
+\section{Running some init events early}{
+
+
+This describes \code{options(spades.allowInitDuringSimInit = TRUE)}.
+
+Normally every module's \code{init} event runs during \code{\link[=spades]{spades()}}, after every module
+has worked out its default inputs in \code{.inputObjects}. Because of that order, a
+module preparing a default can tell \emph{that} another module is going to create an
+object, but cannot use the object itself, because it does not exist yet.
+
+With this option set to \code{TRUE}, \code{simInit()} runs the \code{init} events of some
+modules first, so the objects they create are real and available while every
+other module prepares its defaults. A module can then build its default \emph{from}
+those values. A common case is a module that works out the study area, since
+many other modules want to base their defaults on it.
+
+\strong{Which modules run early.} Only the ones that need nothing from another
+module, that is, where nothing they list in \code{expectsInput} is listed in another
+module's \code{createsOutput}. That restriction is what makes this safe: such a
+module cannot be affected by work that has not happened yet. Only their \code{init}
+events run early; all their other events wait for \code{\link[=spades]{spades()}} as usual.
+
+\strong{A module that both reads and writes the same object never runs early.} If a
+module lists an object in both \code{expectsInput} and \code{createsOutput}, it counts as
+depending on itself, so it is not eligible. Modules that take an object someone
+else supplied and improve it are in this category, and other modules' defaults
+will see the value before it was improved.
+
+\strong{This option changes when a module's output appears, not whether it wins.} If
+you pass an object with \code{simInit(objects = ...)} and also include a module that
+creates an object of the same name, the module's value is the one you end up
+with either way, because an \code{init} event normally assigns its outputs without
+checking whether anything is already there. The option only decides whether that
+happens during \code{simInit()} or later during \code{\link[=spades]{spades()}}. With the option off, your
+value is still in place when \code{simInit()} returns and is replaced afterwards,
+which can be confusing to watch.
+
+If you want a module's output to step aside for a value the user supplied, say
+so in the \code{init} event, the same way \code{.inputObjects} does:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{init = \{
+  if (!suppliedElsewhere("studyArea", sim)) \{
+    sim$studyArea <- ...   # only work it out if nobody supplied one
+  \}
+\}
+}\if{html}{\out{</div>}}
+
+This option does nothing unless \code{spades.dotInputObjects} is also \code{TRUE}.
+}
+
+\seealso{
+\link{objectProvenance}, \code{\link[=suppliedElsewhere]{suppliedElsewhere()}}, \code{\link[=simInit]{simInit()}}
 }

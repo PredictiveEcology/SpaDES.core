@@ -17,7 +17,7 @@ moduleDiagram(sim, type, showParents = TRUE, ...)
 completed simulation).}
 
 \item{type}{Character string, either \code{"rgl"} for \code{igraph::rglplot}
-or \code{"tk"} for \code{igraph::tkplot}, \code{"Plot"} to use \code{quickPlot::Plot()}
+or \code{"tk"} for \code{igraph::tkplot},
 or \code{"plot"} to use \code{base::plot()}, the default.}
 
 \item{showParents}{Logical. If TRUE, then any children that are grouped into parent

@@ -93,12 +93,23 @@
 #'   `inputs` or `cache` are `TRUE`. Setting this to `FALSE` will turn off the
 #'   saving of files specified in `inputs(sim)`, `outputs(sim)` or the cache.
 #'
-#' @param lazy Logical. If `TRUE`, the user objects in `sim@.xData` are saved
-#'   into a sibling lazy-load DB (a `<filename>_xData.rdx`/`.rdb` pair built
-#'   by `tools:::makeLazyLoadDB()`) alongside the shell `simList` file,
-#'   rather than monolithically. [loadSimList()] detects this layout
-#'   automatically and restores the objects via [lazyLoad()], materializing
-#'   each one only on first access. Defaults to `FALSE`.
+#' @param lazy Logical. If `TRUE`, the objects are written one per file into a
+#'   sibling `<filename>_lazy/` directory instead of into the `simList` file
+#'   itself, and [loadSimList()] binds each as a promise that reads its file on
+#'   first access. This covers both the user objects in `sim@.xData` and every
+#'   module's `mod` objects (`sim@.xData$.modObjs`); `.mods` and the internal
+#'   dot-prefixed bindings stay in the file, being small and always needed. The
+#'   result is a `simList` file of a few MB that opens in seconds, from which
+#'   you pay only for the objects you actually touch.
+#'
+#'   One file per object rather than a single lazy-load database because a value
+#'   larger than 2 GB cannot be put in one at all (`long vectors not supported
+#'   yet`), and `mod` objects are routinely larger than that.
+#'
+#'   Note that promises are forced by whole-environment operations -- `as.list()`,
+#'   `get()`, `mget()`, `eapply()`, and so anything that deep-copies the
+#'   `simList`, such as [Copy()] -- but not by `ls()`, `exists()`, or reading
+#'   metadata such as [outputs()]. Defaults to `FALSE`.
 #' @param ... Additional arguments. See Details.
 #'
 #' @return
@@ -235,13 +246,30 @@ saveSimList <- function(sim, filename, projectPath = getwd(),
   ## metadata-only save and is not expecting portability.
   if (isTRUE(files)) .warnUnanchoredFiles(sim, projectPath = projectPath)
 
+  ## A lazy save keeps the files behind each file-backed object (user's or a module's `mod`
+  ## object) in the sidecar directory, as Cache() keeps them beside an entry
+  ## (<lazyDir>/cacheOutputs/), so the object loads anywhere like any other R object: a file
+  ## in a temporary, scratch or cache folder is otherwise saved as a path that only this
+  ## machine, and only for a while, can open. Other files (outputs, inputs, cache) are
+  ## governed by `files`, as before.
+  filebackedPath <- if (isTRUE(lazy)) .lazyDirName(filename) else NULL
+  if (!is.null(filebackedPath)) {
+    unlink(filebackedPath, recursive = TRUE)
+    sim <- .copyTransientFileBacked(sim, filebackedPath, projectPath)
+  }
+
   ## Pre-wrap file-backed objects one-by-one so a single inaccessible backing file
   ## does not abort the entire save; failed objects are saved as NULL with a warning.
-  sim <- .wrapResiliently(sim, projectPath = projectPath)
+  sim <- .wrapResiliently(sim, projectPath = projectPath, filebackedPath = filebackedPath)
+  ## Each module's source text goes into sim$.mods[[module]]$._source (moduleSource()) after
+  ## .wrap(), which, as the Cache path, keeps no module code: Cache entries never carry it.
+  src <- .moduleSources(sim)
   ## wrap remaining / non-file-backed; `projectPath` is offered as an anchor so a
   ## file-backed object that sits under it -- but under none of the sim's named
   ## paths -- can still be re-rooted on load instead of silently becoming NULL
-  sim <- .wrap(sim, cachePath = NULL, paths = .wrapAnchors(sim, projectPath))
+  sim <- .wrap(sim, filebackedPath = filebackedPath, paths = .wrapAnchors(sim, projectPath),
+               copyFiles = !is.null(filebackedPath))
+  for (m in names(src)) assign(dotModSource, src[[m]], envir = sim@.xData[[dotMods]][[m]])
   sim@.xData$._sim <- NULL # remove circular reference; sim is already a Copy here
   sim@current <- list() # it is presumed that this event should be considered finished prior to saving
 
@@ -250,6 +278,16 @@ saveSimList <- function(sim, filename, projectPath = getwd(),
     empties <- nchar(fns) == 0
     if (any(empties)) {
       fns <- fns[!empties]
+    }
+    ## files the run saved, and files it read: these alone also make an archive
+    otherFns <- c()
+    if (isTRUE(outputs)) {
+      os <- outputs(sim)
+      if (NROW(os)) otherFns <- c(otherFns, os[os$saved %in% TRUE, ]$file)
+    }
+    if (isTRUE(inputs)) {
+      ins <- inputs(sim)
+      if (NROW(ins)) otherFns <- c(otherFns, ins[ins$loaded %in% TRUE, ]$file)
     }
   }
 
@@ -278,23 +316,12 @@ saveSimList <- function(sim, filename, projectPath = getwd(),
 
   if (isTRUE(lazy)) {
     ext <- tools::file_ext(filename)
-    lazyBase <- paste0(tools::file_path_sans_ext(filename), "_xData")
-    lazyDbFiles <- paste0(lazyBase, c(".rdx", ".rdb"))
-
-    userObjNames <- ls(sim@.xData, all.names = FALSE)
-    if (length(userObjNames)) {
-      ## makeLazyLoadDB is internal to tools but stable; use getFromNamespace
-      ## to avoid the R CMD check NOTE for ::: usage.
-      ## Restrict to user objects: dot-prefixed internals (.mods, .modObjs, ...)
-      ## stay in @.xData and ride along in saveRDS(). Without `variables`,
-      ## makeLazyLoadDB defaults to all.names = TRUE and bundles each nested
-      ## env's bindings into a single serialized blob via its envhook --
-      ## .mods alone can exceed the 2 GB single-value lazyLoadDB limit.
-      utils::getFromNamespace("makeLazyLoadDB", "tools")(
-        sim@.xData, lazyBase, variables = userObjNames
-      )
-      rm(list = userObjNames, envir = sim@.xData)
-    }
+    ## Defer the user objects AND every module's `mod` objects to sidecar files;
+    ## see .writeLazyObjs(). What is left in `sim` is the shell: slots, `.mods`
+    ## and the dot-prefixed internals.
+    lazyDir <- .lazyDirName(filename)
+    lazyFiles <- .writeLazyObjs(sim, lazyDir, ext = ext)
+    lazyFiles <- c(lazyFiles, dir(reproducible::CacheStorageDir(lazyDir), full.names = TRUE))
 
     if (ext == "rds") {
       saveRDS(sim, file = filename)
@@ -302,17 +329,8 @@ saveSimList <- function(sim, filename, projectPath = getwd(),
       qs2::qs_save(sim, file = filename, nthreads = getOption("spades.qsThreads", 1))
     }
 
-    if (isTRUE(files) && length(fns)) {
+    if (isTRUE(files) && (length(fns) || length(otherFns))) {
       fileToDelete <- filename
-      otherFns <- c()
-      if (isTRUE(outputs)) {
-        os <- outputs(sim)
-        if (NROW(os)) otherFns <- c(otherFns, os[os$saved %in% TRUE, ]$file)
-      }
-      if (isTRUE(inputs)) {
-        ins <- inputs(sim)
-        if (NROW(ins)) otherFns <- c(otherFns, ins[ins$loaded %in% TRUE, ]$file)
-      }
 
       srcFiles <- mapply(mod = modules(sim), mp = modulePath(sim),
                          function(mod, mp) {
@@ -329,7 +347,7 @@ saveSimList <- function(sim, filename, projectPath = getwd(),
         srcFiles <- tmpSrcFiles
       }
 
-      lazyDbExisting <- lazyDbFiles[file.exists(lazyDbFiles)]
+      lazyExisting <- lazyFiles[file.exists(lazyFiles)]
       allFns <- c(fns, otherFns, srcFilesRel)
       if (!is.null(symlinks)) {
         for (p in names(symlinks)) {
@@ -338,10 +356,10 @@ saveSimList <- function(sim, filename, projectPath = getwd(),
       }
       allFns <- na.omit(allFns)
 
-      relFns <- makeRelative(c(fileToDelete, lazyDbExisting, allFns), projectPath) |> unname()
+      relFns <- makeRelative(c(fileToDelete, lazyExisting, allFns), projectPath) |> unname()
       archiveWrite(filename, relFns, verbose, projectPath = projectPath)
       unlink(fileToDelete)
-      unlink(lazyDbExisting)
+      unlink(lazyDir, recursive = TRUE)
     }
 
     messageVerbose("    ... saved!", verbose = verbose)
@@ -373,25 +391,8 @@ saveSimList <- function(sim, filename, projectPath = getwd(),
       srcFiles <- tmpSrcFiles
     }
 
-    if (length(fns)) {
+    if (length(fns) || length(otherFns)) {
       fileToDelete <- filename
-
-      otherFns <- c()
-      if (isTRUE(outputs)) {
-        os <- outputs(sim)
-        if (NROW(os)) {
-          outputFNs <- os[os$saved %in% TRUE, ]$file
-          otherFns <- c(otherFns, outputFNs)
-        }
-      }
-      inputFNs <- NULL
-      if (isTRUE(inputs)) {
-        ins <- inputs(sim)
-        if (NROW(ins)) {
-          inputFNs <- ins[ins$loaded %in% TRUE, ]$file
-          otherFns <- c(otherFns, inputFNs)
-        }
-      }
 
       allFns <- c(fns, otherFns, srcFilesRel)
       if (!is.null(symlinks)) {
@@ -446,6 +447,26 @@ zipSimList <- function(sim, zipfile, ..., outputs = TRUE, inputs = TRUE, cache =
 #'   incorrect paths in `Filenames(sim)` if the the `file` being read in is from
 #'   a different computer, path, or drive. This could be the output from `unzipSimList`
 #'   (which is calls `loadSimList` internally, passing the unzipped filenames)
+#' @param parse Logical. If `TRUE` (default), the module source code is
+#'   re-parsed on load, restoring the module functions that `saveSimList()`
+#'   does not carry -- without which the `simList` cannot be run. Set `FALSE`
+#'   to skip it when the `simList` is only going to be *inspected*: reparsing
+#'   dominates the cost of loading a lazily saved `simList` (on a 19-module
+#'   simulation, ~7 s of a ~9.5 s load), and none of the objects need it.
+#'   Lazy objects are unaffected either way -- both user objects and each
+#'   module's `mod` objects are still bound as promises. What a
+#'   `parse = FALSE` `simList` lacks is the module code itself, so it cannot
+#'   be passed to [spades()], and module `mod`/`Par` active bindings are absent.
+#' @param fetch Optional function of one argument, used only for a lazily saved
+#'   `simList`. It is called with the path of a sidecar object that is not
+#'   present, and must place that object's bytes there; the promise then reads
+#'   it normally. This lets the objects live somewhere other than a local
+#'   directory -- for example fetched from remote storage on first access --
+#'   without changing how they are used: `$`, `[[` and [get()] behave exactly
+#'   as before, and each object is transferred only if something touches it.
+#'   Because `fetch` is called only when the file is absent, whatever it writes
+#'   also serves as the cache. Default `NULL`, i.e. read from `filename`'s
+#'   sibling `_lazy/` directory as usual.
 #' @param tempPath A character string specifying the new base directory for the
 #'   temporary paths maintained in a `simList`.
 #' @inheritParams reproducible::Cache
@@ -461,7 +482,8 @@ zipSimList <- function(sim, zipfile, ..., outputs = TRUE, inputs = TRUE, cache =
 #' @importFrom reproducible linkOrCopy remapFilenames updateFilenameSlots .unwrap
 #' @importFrom tools file_ext
 loadSimList <- function(filename, projectPath = getwd(), tempPath = tempdir(),
-                        paths = NULL, otherFiles = "",
+                        paths = NULL, otherFiles = "", parse = TRUE,
+                        fetch = NULL,
                         verbose = getOption("reproducible.verbose")) {
   checkSimListExts(filename)
 
@@ -473,29 +495,27 @@ loadSimList <- function(filename, projectPath = getwd(), tempPath = tempdir(),
     on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
     baseNameNoExt <- tools::file_path_sans_ext(basename(filename[1]))
-    lazyBaseName <- paste0(baseNameNoExt, "_xData")
-    lazyDbBasenames <- paste0(lazyBaseName, c(".rdx", ".rdb"))
-    isLazyDb <- basename(filename[-1]) %in% lazyDbBasenames
+    lazyDirName <- paste0(baseNameNoExt, "_lazy")
+    isLazy <- grepl(paste0("(^|/)", lazyDirName, "/"), filename[-1])
 
-    filenameRel <- gsub(paste0(td, "/"), "", filename[-1][!isLazyDb])  ## TODO: WRONG!
+    filenameRel <- gsub(paste0(td, "/"), "", filename[-1][!isLazy])  ## TODO: WRONG!
     ## This will put the files to relative path of projectPath
     newFns <- file.path(projectPath, filenameRel)
-    linkOrCopy(filename[-1][!isLazyDb], newFns, verbose = verbose - 1)
+    linkOrCopy(filename[-1][!isLazy], newFns, verbose = verbose - 1)
 
-    ## Persist .rdb/.rdx beyond tempdir cleanup so lazy promises can resolve
-    lazyBase <- file.path(tempPath, lazyBaseName)
-    for (ex in c(".rdx", ".rdb")) {
-      srcs <- filename[-1][isLazyDb & basename(filename[-1]) == paste0(lazyBaseName, ex)]
-      if (length(srcs)) {
-        dst <- paste0(lazyBase, ex)
-        if (file.exists(dst)) unlink(dst)
-        file.copy(srcs[[1L]], dst)
-      }
+    ## Persist the sidecar objects beyond tempdir cleanup: the promises bound
+    ## below resolve long after this call returns, and `td` is unlinked on exit.
+    lazyDir <- file.path(tempPath, lazyDirName)
+    srcs <- filename[-1][isLazy]
+    if (length(srcs)) {
+      unlink(lazyDir, recursive = TRUE)
+      dir.create(lazyDir, recursive = TRUE, showWarnings = FALSE)
+      file.copy(srcs, file.path(lazyDir, basename(srcs)))
     }
   } else {
     # filenameRel <- gsub(paste0(projectPath, "/"), "", filename) ## TODO: WRONG!
     filenameRel <- getRelative(filename, projectPath)
-    lazyBase <- paste0(tools::file_path_sans_ext(filename[1]), "_xData")
+    lazyDir <- .lazyDirName(filename[1])
   }
 
   if (tolower(tools::file_ext(filename[1])) == "rds") {
@@ -572,24 +592,16 @@ loadSimList <- function(filename, projectPath = getwd(), tempPath = tempdir(),
     }
   }
 
-  ## Detect lazy load before .unwrap so we can clear .modObjs (which holds per-module
-  ## copies of file-backed objects) from the shell simList. Those objects were NOT saved
-  ## as part of the shell — their backing files may not exist — and .unwrap would fail on
-  ## them. They are rebuilt by spades() on the next run, so it is safe to clear them here.
-  isLazyLoad <- file.exists(paste0(lazyBase, ".rdx"))
-
-  if (isLazyLoad) {
-    modObjsEnv <- tmpsim@.xData[[".modObjs"]]
-    if (is.environment(modObjsEnv)) {
-      nms <- ls(modObjsEnv, all.names = TRUE)
-      if (length(nms)) rm(list = nms, envir = modObjsEnv)
-    } else if (!is.null(modObjsEnv)) {
-      tmpsim@.xData[[".modObjs"]] <- NULL
-    }
-  }
+  ## A lazily saved simList carries its objects -- user objects and every module's
+  ## `mod` objects alike -- as sidecar files rather than in the shell. Nothing to
+  ## strip here: the shell has none of them, and each is bound as a promise below,
+  ## after the module environments exist. `.unwrap` therefore never runs eagerly
+  ## over them, so a `mod` object whose backing file is missing now fails on
+  ## access, in its own tryCatch, instead of aborting the load.
+  isLazyLoad <- file.exists(file.path(lazyDir, .lazyManifestName))
 
   tmpsim <- .unwrapResiliently(tmpsim, paths(tmpsim))
-  tmpsim <- .unwrap(tmpsim, cachePath = NULL, paths = paths(tmpsim))
+  tmpsim <- .unwrap(tmpsim, filebackedPath = NULL, paths = paths(tmpsim))
 
   ## Work around for bug in qs that recovers data.tables as lists
   # tmpsim <- recoverDataTableFromQs(tmpsim)
@@ -603,34 +615,16 @@ loadSimList <- function(filename, projectPath = getwd(), tempPath = tempdir(),
   ## Restore the module functions. `saveSimList()` carries objects, metadata,
   ## paths and the event queue, but not the module code -- see .reparseModules()
   ## -- so without this a reloaded simList cannot be run.
-  tmpsim <- .reparseModules(tmpsim, modules(tmpsim), verbose = verbose)
+  if (isTRUE(parse))
+    tmpsim <- .reparseModules(tmpsim, modules(tmpsim), verbose = verbose)
 
-  ## Lazy loading: if a sibling .rdx/.rdb pair exists, restore the user objects
-  ## via lazyLoad() into a holding env, then bind delayedAssign wrappers on the
-  ## simList so each access triggers the underlying lazy promise plus our
-  ## remap/unwrap pass.
+  ## Lazy loading: bind a promise per sidecar object, into @.xData for user
+  ## objects and into .modObjs[[module]] for `mod` objects. Done after
+  ## .reparseModules() so the module environments and their `mod` active
+  ## bindings are already in place -- a module then reaches its `mod` object
+  ## exactly as it would have before, and pays for it only on first access.
   if (isLazyLoad) {
-    lazyEnv <- new.env(parent = emptyenv())
-    tryCatch(lazyLoad(lazyBase, envir = lazyEnv),
-             error = function(e) warning("Could not attach lazy DB '", lazyBase,
-                                         "': ", conditionMessage(e), call. = FALSE))
-    simPaths <- paths(tmpsim)
-    for (nm in ls(lazyEnv, all.names = TRUE)) {
-      local({
-        .nm <- nm
-        .lazyEnv     <- lazyEnv
-        .projectPath <- projectPath
-        .simPaths    <- simPaths
-        delayedAssign(.nm, tryCatch({
-          obj <- get(.nm, envir = .lazyEnv)
-          obj <- .remapFileBackedObj(obj, .projectPath, .simPaths)
-          .unwrap(obj, cachePath = NULL, paths = .simPaths)
-        }, error = function(e) {
-          warning("Could not load lazy object '", .nm, "': ", conditionMessage(e), call. = FALSE)
-          NULL
-        }), eval.env = environment(), assign.env = envir(tmpsim))
-      })
-    }
+    tmpsim <- .attachLazyObjs(tmpsim, lazyDir, projectPath, fetch = fetch)
   }
 
   return(tmpsim)
@@ -807,6 +801,196 @@ recoverDataTableFromQs <- function(sim) {
   out
 }
 
+## ---- lazy sidecar objects ------------------------------------------------
+##
+## `lazy = TRUE` defers the big objects: each is written to its own file under
+## `<filename sans ext>_lazy/`, and loadSimList() binds a promise (delayedAssign)
+## for it instead of reading it. Two reasons this is one-file-per-object rather
+## than tools::makeLazyLoadDB(): a single value larger than 2 GB cannot go into a
+## lazy load DB at all ("long vectors not supported yet: connections.c"), and
+## `mod` objects routinely are that large; and a file per object lets a reader
+## pay for exactly what it touches.
+##
+## Deferred: the user objects in `sim@.xData` (undotted) and every `mod` object
+## in `sim@.xData$.modObjs[[module]]`. `.mods` and the dot-prefixed internals
+## stay in the shell -- together a few MB, and always needed.
+##
+## NOTE: promises are forced by bulk environment operations -- `as.list()`,
+## `get()`, `mget()`, `eapply()` -- but not by `ls()` or `exists()`. So a whole
+## simList `Copy()` materializes everything, while reading metadata or touching
+## one object does not.
+
+.lazyDirName <- function(filename) paste0(tools::file_path_sans_ext(filename), "_lazy")
+
+.lazyManifestName <- "_manifest.rds"
+
+.saveOneLazy <- function(obj, file, ext) {
+  if (identical(tolower(ext), "qs2")) {
+    qs2::qs_save(obj, file = file, nthreads = getOption("spades.qsThreads", 1))
+  } else {
+    saveRDS(obj, file = file)
+  }
+}
+
+.readOneLazy <- function(file, fetch = NULL) {
+  ## `fetch` lets the sidecar live somewhere other than a local directory: it is
+  ## called with the expected path and must put the bytes there. Because it is
+  ## only called when the file is absent, whatever it writes doubles as the
+  ## cache -- a second access to the same object is an ordinary local read.
+  if (!file.exists(file) && is.function(fetch)) fetch(file)
+  if (identical(tolower(tools::file_ext(file)), "qs2")) {
+    qs2::qs_read(file, nthreads = getOption("spades.qsThreads", 1))
+  } else {
+    readRDS(file)
+  }
+}
+
+## The environment a manifest row belongs to. `where` is "" for objects that live
+## directly in sim@.xData, otherwise the module name whose .modObjs env holds it.
+## Creates the .modObjs env if it is not there (loading into a fresh shell).
+.lazyEnvFor <- function(sim, where) {
+  if (!nzchar(where)) return(sim@.xData)
+  if (!is.environment(sim@.xData[[dotObjs]]))
+    sim@.xData[[dotObjs]] <- new.env(parent = emptyenv())
+  if (!is.environment(sim@.xData[[dotObjs]][[where]]))
+    sim@.xData[[dotObjs]][[where]] <- new.env(parent = emptyenv())
+  sim@.xData[[dotObjs]][[where]]
+}
+
+## A file-backed object whose file is in a temporary place (cachePath, scratchPath, terraPath,
+## rasterPath, tempdir(), terra's temporary folder; the deepest folder holding the file decides),
+## or under none of the simList's other paths, projectPath or getwd(), has no home on another machine, or later on this one: it is copied
+## (reproducible::Copy()) into `dir`, so it is recorded relative to the sidecar directory and
+## restored only there. Others keep their paths, and are restored under the same paths of the
+## simList that loads them. Lists are done element by element. `sim` is saveSimList()'s clone.
+.copyTransientFileBacked <- function(sim, dir, projectPath) {
+  norm <- function(x) unique(normPath(unlist(x)[!is.na(unlist(x)) & nzchar(unlist(x))]))
+  pths <- paths(sim)
+  tmp <- norm(c(pths[intersect(c("cachePath", tmpPaths), names(pths))], tempdir(),
+                if (requireNamespace("terra", quietly = TRUE)) terra::terraOptions(print = FALSE)$tempdir))
+  kept <- norm(c(pths[setdiff(names(pths), c("cachePath", tmpPaths))], projectPath, getwd()))
+  isTransient <- function(x) {
+    fns <- tryCatch(Filenames(x, allowMultiple = TRUE), error = function(e) character())
+    fns <- normPath(fns[!is.na(fns) & nzchar(fns)])
+    ## the deepest folder that holds the file decides: a cache inside projectPath is temporary,
+    ## an outputPath inside tempdir() is not
+    deepest <- function(f, dirs) max(c(0L, nchar(dirs[fs::path_has_parent(f, dirs)])))
+    any(vapply(fns, function(f) deepest(f, tmp) >= deepest(f, kept), logical(1)))
+  }
+  to <- file.path(dir, "files")
+  modObjs <- sim@.xData[[dotObjs]]
+  envs <- c(list(sim@.xData), if (is.environment(modObjs))
+    Filter(is.environment, mget(ls(modObjs, all.names = TRUE), envir = modObjs)))
+  for (i in seq_along(envs)) {
+    env <- envs[[i]]
+    for (nm in ls(env, all.names = i > 1L)) { # the simList's own dot objects are its internals
+      if (bindingIsActive(nm, env)) next
+      obj <- get(nm, envir = env, inherits = FALSE)
+      if (is.environment(obj)) next
+      if (is.list(obj) && !is.data.frame(obj)) {
+        wh <- which(vapply(obj, isTransient, logical(1)))
+        if (!length(wh)) next
+        for (w in wh) obj[[w]] <- Copy(obj[[w]], filebackedDir = to)
+      } else if (isTransient(obj)) {
+        obj <- Copy(obj, filebackedDir = to)
+      } else next
+      assign(nm, obj, envir = env)
+    }
+  }
+  sim
+}
+
+## Where the files behind a lazily saved file-backed object are: `dir` (they are in
+## <dir>/cacheOutputs/, fetched there first if need be), or NULL when the object has none
+## there (saved before saveSimList() kept them), and .unwrap() then uses its recorded paths.
+.lazyFilesDir <- function(obj, dir, fetch = NULL) {
+  tags <- attr(obj, "tags")
+  fns <- sub("^filenamesInCache:", "", grep("^filenamesInCache:", tags, value = TRUE))
+  fns <- unique(fns[nzchar(fns)])
+  if (!length(fns)) return(NULL)
+  stored <- file.path(reproducible::CacheStorageDir(dir), fns)
+  if (is.function(fetch))
+    for (f in stored[!file.exists(stored)]) try(fetch(f), silent = TRUE)
+  if (all(file.exists(stored))) dir else NULL
+}
+
+## Everything that gets deferred, as a manifest.
+.lazyEntries <- function(sim) {
+  ents <- list()
+  userObjNames <- ls(sim@.xData, all.names = FALSE)
+  if (length(userObjNames))
+    ents[[length(ents) + 1]] <- data.frame(where = "", name = userObjNames)
+
+  modObjsEnv <- sim@.xData[[dotObjs]]
+  if (is.environment(modObjsEnv)) {
+    for (m in ls(modObjsEnv, all.names = TRUE)) {
+      e <- modObjsEnv[[m]]
+      if (!is.environment(e)) next
+      nms <- ls(e, all.names = TRUE)
+      if (length(nms))
+        ents[[length(ents) + 1]] <- data.frame(where = m, name = nms)
+    }
+  }
+  if (!length(ents)) return(data.frame(where = character(), name = character()))
+  do.call(rbind, ents)
+}
+
+## Write each deferred object to its own file and remove it from the simList, so
+## the shell that gets serialized carries only metadata. Returns the files
+## written (manifest included), for the archive.
+.writeLazyObjs <- function(sim, dir, ext = "rds") {
+  ents <- .lazyEntries(sim)
+  ## saveSimList() cleared `dir` before wrapping, which may have put the objects' files in it
+  if (!NROW(ents)) return(character())
+
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  ## index keeps the name unique; the readable part is only for humans browsing
+  ## the directory -- the manifest is what load reads.
+  ents$file <- sprintf("%04d-%s.%s", seq_len(NROW(ents)),
+                       gsub("[^A-Za-z0-9._-]", "_", ents$name), ext)
+
+  for (i in seq_len(NROW(ents))) {
+    env <- .lazyEnvFor(sim, ents$where[i])
+    .saveOneLazy(get(ents$name[i], envir = env, inherits = FALSE),
+                 file.path(dir, ents$file[i]), ext)
+    rm(list = ents$name[i], envir = env)
+  }
+  saveRDS(ents, file.path(dir, .lazyManifestName))
+
+  file.path(dir, c(ents$file, .lazyManifestName))
+}
+
+## Bind a promise per manifest row. The body matches what loadSimList() does for
+## an eagerly loaded object -- remap file-backed paths, then unwrap -- so a lazy
+## object is indistinguishable from an eager one once touched.
+.attachLazyObjs <- function(sim, dir, projectPath, fetch = NULL) {
+  mf <- file.path(dir, .lazyManifestName)
+  if (!file.exists(mf)) return(sim)
+
+  ents <- readRDS(mf)
+  simPaths <- paths(sim)
+  for (i in seq_len(NROW(ents))) {
+    env <- .lazyEnvFor(sim, ents$where[i])
+    local({
+      .f  <- file.path(dir, ents$file[i])
+      .nm <- ents$name[i]
+      .pp <- projectPath
+      .sp <- simPaths
+      .fetch <- fetch
+      delayedAssign(.nm, tryCatch({
+        obj <- .readOneLazy(.f, fetch = .fetch)
+        obj <- .remapFileBackedObj(obj, .pp, .sp)
+        .unwrap(obj, filebackedPath = .lazyFilesDir(obj, dir, fetch = .fetch), paths = .sp)
+      }, error = function(e) {
+        warning("Could not load lazy object '", .nm, "' from '", .f, "': ",
+                conditionMessage(e), call. = FALSE)
+        NULL
+      }), eval.env = environment(), assign.env = env)
+    })
+  }
+  sim
+}
+
 ## Anchors offered to .wrap()/.unwrap() when deciding what a file-backed
 ## object's location should be recorded relative to. reproducible's
 ## relativeToWhat() sorts anchors longest-path-first and takes the first that is
@@ -867,7 +1051,7 @@ recoverDataTableFromQs <- function(sim) {
 ## inaccessible backing file does not abort saveSimList. Failed objects are
 ## replaced with NULL and a warning is issued; the subsequent monolithic
 ## .wrap(sim, ...) then succeeds on the remaining objects.
-.wrapResiliently <- function(sim, projectPath = NULL) {
+.wrapResiliently <- function(sim, projectPath = NULL, filebackedPath = NULL) {
   nms <- ls(sim@.xData, all.names = FALSE)
   simPaths <- .wrapAnchors(sim, projectPath)
   for (nm in nms) {
@@ -875,11 +1059,12 @@ recoverDataTableFromQs <- function(sim) {
     fns <- tryCatch(Filenames(obj), error = function(e) character(0))
     if (length(fns) && any(nchar(fns) > 0L)) {
       sim@.xData[[nm]] <- tryCatch(
-        .wrap(obj, cachePath = NULL, paths = simPaths),
+        .wrap(obj, filebackedPath = filebackedPath, paths = simPaths,
+              copyFiles = !is.null(filebackedPath)),
         error = function(e) {
           warning("saveSimList: could not wrap '", nm,
                   "' (backing file inaccessible); saving as NULL.\n",
-                  "  Error: ", conditionMessage(e), call. = FALSE)
+                  "  ", conditionMessage(e), call. = FALSE)
           NULL
         }
       )
@@ -903,11 +1088,11 @@ recoverDataTableFromQs <- function(sim) {
     fns <- tryCatch(Filenames(obj), error = function(e) character(0))
     if (length(fns) && any(nchar(fns) > 0L)) {
       sim@.xData[[nm]] <- tryCatch(
-        .unwrap(obj, cachePath = NULL, paths = simPaths),
+        .unwrap(obj, filebackedPath = NULL, paths = simPaths),
         error = function(e) {
           warning("loadSimList: could not unwrap '", nm,
                   "' (backing file inaccessible); loading as NULL.\n",
-                  "  Error: ", conditionMessage(e), call. = FALSE)
+                  "  ", conditionMessage(e), call. = FALSE)
           NULL
         }
       )
@@ -933,6 +1118,15 @@ recoverDataTableFromQs <- function(sim) {
     simPaths
   } else {
     c(simPaths, list(projectPath = projectPath))
+  }
+  ## A list's elements carry their own tags: remap each like a single object. The
+  ## list-level route below rebuilt each element's path relative to the producer's
+  ## directory, which matched nothing on another machine ("replacement has length zero").
+  if (is(obj, "list") && all(vapply(obj, function(x) is.null(x) || !is.null(attr(x, "tags")),
+                                    logical(1)))) {
+    for (elem in seq_along(obj))
+      if (!is.null(obj[[elem]])) obj[[elem]] <- .remapFileBackedObj(obj[[elem]], projectPath, simPaths)
+    return(obj)
   }
   newFiles <- remapFilenames(tags = tags, cachePath = NULL, paths = pths)
   if (is(obj, "list")) {
@@ -979,7 +1173,11 @@ warnDeprecFileBacked <- function(arg) {
 
 archiveExtract <- function(archiveName, exdir) {
   if (requireNamespace("archive") && !isWindows()) {
-    archiveName <- archiveConvertFileExt(archiveName, "tar.gz")
+    ## Read the archive the caller named: archive_extract() detects zip and tar
+    ## from the content, so a .zip written on Windows reads here too. Only fall
+    ## back to the .tar.gz name archiveWrite() would have used when it is absent.
+    if (!file.exists(archiveName))
+      archiveName <- archiveConvertFileExt(archiveName, "tar.gz")
     ## `dir` defaults to "."; without it this extracts into the working
     ## directory and ignores `exdir`, diverging from the unzip() branch below
     ## and scattering the archive's own directory names (cache/, outputs/,
@@ -1069,4 +1267,74 @@ absolutizePaths <- function(paths, projectPath, tempdir = tempdir()) {
   p[corePaths] <- sapply(paths[corePaths], fs::path_abs, start = projectPath)
   p[tmpPaths] <- sapply(paths[tmpPaths], fs::path_abs, start = tempdir)
   lapply(p, normPath)
+}
+
+## ---- module source kept in a saved simList -------------------------------
+
+#' The module source a saved `simList` carries
+#'
+#' [saveSimList()] keeps the text of each module's code files (`<module>.R` and the files in
+#' its `R/` folder, as [moduleCodeFiles()] lists them) in the saved `simList`, at
+#' `sim$.mods[[module]]$._source`. [loadSimList()] parses a module from that text only when
+#' the module is not on `modulePath`; when it is, the copy on `modulePath` is used, because
+#' that is the source the user has. The text is in saved `simList` files only, never in
+#' [reproducible::Cache()] entries, and is not part of a `simList`'s cache key.
+#'
+#' @param sim A `simList`.
+#' @param module Character. The modules whose stored source to return; default all
+#'   modules of `sim`.
+#'
+#' @return A named list with one element per module that has stored source: `files`, the
+#'   text of each file, named by its path relative to the module folder; `path`, the module
+#'   folder it was read from; `version`, the module version; and `git`, `list(sha, ref)` if
+#'   that folder was a git checkout, else `NULL`.
+#' @export
+moduleSource <- function(sim, module = unlist(modules(sim), use.names = FALSE)) {
+  out <- lapply(setNames(nm = module), function(m) sim@.xData[[dotMods]][[m]][[dotModSource]])
+  out[lengths(out) > 0]
+}
+
+## What saveSimList() keeps of each module's source (see moduleSource()): read from the module's
+## folder on modulePath; a module not there keeps the text the simList already carries (it was
+## loaded from a save and parsed from that text).
+.moduleSources <- function(sim) {
+  deps <- depends(sim)@dependencies
+  mods <- unlist(modules(sim), use.names = FALSE)
+  out <- lapply(setNames(nm = mods), function(m) {
+    folder <- file.path(modulePath(sim, module = m), m)[1L]
+    if (!file.exists(file.path(folder, paste0(m, ".R"))))
+      return(moduleSource(sim, m)[[m]])
+    files <- moduleCodeFiles(list(modulePath = dirname(folder)), m)
+    files <- files[file.exists(files) & !dir.exists(files)]
+    list(files = setNames(vapply(files, function(f) readChar(f, file.size(f), useBytes = TRUE), character(1)),
+                          as.character(fs::path_rel(files, path.expand(folder)))),
+         path = normPath(folder), version = as.character(deps[[m]]@version), git = .gitCommit(folder))
+  })
+  out[lengths(out) > 0]
+}
+
+## The commit a module folder is at, if it is a git checkout of its own (a `.git` folder, or a
+## `.git` file naming the git dir of a submodule or worktree): `list(sha, ref)`, read from the git files
+## (no git call); `ref` is `NA` for a detached HEAD. `NULL` if the folder is not a checkout.
+.gitCommit <- function(folder) {
+  under <- function(dir, p) if (isAbsolutePath(p)) p else file.path(dir, p)
+  gitDir <- file.path(folder, ".git")
+  if (!file.exists(gitDir)) return(NULL)
+  if (!dir.exists(gitDir)) gitDir <- under(folder, sub("^gitdir: *", "", readLines(gitDir, 1L, warn = FALSE)))
+  if (!file.exists(file.path(gitDir, "HEAD"))) return(NULL) # e.g. a copied submodule
+  head <- readLines(file.path(gitDir, "HEAD"), 1L, warn = FALSE)
+  if (!startsWith(head, "ref: ")) return(list(sha = head, ref = NA_character_))
+  ref <- sub("^ref: *", "", head)
+  commonFile <- file.path(gitDir, "commondir")
+  common <- if (file.exists(commonFile)) under(gitDir, readLines(commonFile, 1L, warn = FALSE)) else gitDir
+  refFile <- file.path(common, ref)
+  packed <- file.path(common, "packed-refs")
+  sha <- if (file.exists(refFile)) {
+    readLines(refFile, 1L, warn = FALSE)
+  } else if (file.exists(packed)) {
+    sub(" .*$", "", grep(paste0(" ", ref, "$"), readLines(packed, warn = FALSE), value = TRUE)[1L])
+  } else {
+    NA_character_
+  }
+  list(sha = sha, ref = sub("^refs/heads/", "", ref))
 }

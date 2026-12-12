@@ -36,6 +36,9 @@ openIsRequested <- function(open, suff) {
 #' `newModuleCode` will not generate the module code.
 #' `newModuleDocumentation` will create the other files.
 #'
+#' The generated module declares several "dot" parameters (`.plots`, `.useCache`, ...);
+#' see [dotParameters].
+#'
 #' All files will be created within a subdirectory named `name` within the `path`:
 #'
 #' ```
@@ -45,6 +48,8 @@ openIsRequested <- function(open, suff) {
 #'     |_ data/            # directory for all included data
 #'       |_ CHECKSUMS.txt  # contains checksums for data files
 #'     |_ tests/           # contains unit tests for module code
+#'     |_ citations/       # the references the module's documentation cites
+#'       |_ references_<name>.bib  # empty; named by the Rmd's `bibliography:`
 #'     |_ citation.bib     # bibtex citation for the module
 #'     |_ LICENSE          # describes module's legal usage
 #'     |_ README.md        # provide overview of key aspects
@@ -62,7 +67,8 @@ openIsRequested <- function(open, suff) {
 #'    more of the following:\cr\cr
 #' \describe{
 #'   \item{`children`}{Required when `type = "parent"`. A character vector
-#'   specifying the names of child modules.}
+#'   specifying the names of child modules, or GitHub specs such as
+#'   `"owner/repo@branch"` (see `childModules` in [defineModule()]).}
 #'   \item{`open`}{Logical. Should the new module file be opened after creation?
 #'   Default `TRUE`.}
 #'   \item{`type`}{Character string specifying one of `"child"` (default),
@@ -295,13 +301,14 @@ setMethod(
     children_char <- if (any(is.na(args$children)) || length(args$children) == 0L) {
       "character(0)"
     } else {
-      capture.output(dput(args$children))
+      ## dput() wraps a long vector over several lines; keep them all
+      paste(capture.output(dput(args$children)), collapse = "\n")
     }
 
     version <- list()
     version[[name]] <- moduleDefaults[["version"]]
     if (args$type == "parent")
-      lapply(args$children, function(x) version[[x]] <<- "0.0.1")
+      lapply(args$children, function(x) version[[.childModuleName(x)]] <<- moduleDefaults[["version"]])
 
     SpaDES.core.version <- as.character(utils::packageVersion("SpaDES.core"))
     DESCtxt <- readLines(system.file("DESCRIPTION", package = "SpaDES.core"))
@@ -398,7 +405,7 @@ setMethod(
       timeframe = deparse(moduleDefaults[["timeframe"]]),
       timeunit = deparse(moduleDefaults[["timeunit"]]),
       type = args$type,
-      versions = deparse(version)
+      versions = paste(deparse(version), collapse = "\n")
     )
     moduleTemplate <- readLines(file.path(.pkgEnv[["templatePath"]], "module.R.template"))
     writeLines(whisker.render(moduleTemplate, moduleData), filenameR)
@@ -492,6 +499,13 @@ setMethod(
     )
     moduleCiteTemplate <- readLines(file.path(.pkgEnv[["templatePath"]], "citation.bib.template"))
     writeLines(whisker.render(moduleCiteTemplate, moduleCite), filenameCitation)
+
+    ### Make the references file the Rmd's `bibliography:` names; without it the Rmd does not knit
+    ### (pandoc: "File citations/references_<name>.bib not found"). Empty, for the module's references;
+    ### an existing one is kept.
+    filenameRefs <- file.path(checkPath(file.path(nestedPath, "citations"), create = TRUE),
+                              paste0("references_", name, ".bib"))
+    if (!file.exists(filenameRefs)) file.create(filenameRefs)
 
     ### Make LICENSE file
     licenseTemplate <- readLines(file.path(.pkgEnv[["templatePath"]], "LICENSE.template"))
@@ -730,12 +744,28 @@ setMethod("openModules",
 
 #' Create a copy of an existing module
 #'
+#' Copies every file in the module's folder, except `.git`, and gives the copy the new
+#' name: files whose name contains the module's name are renamed (e.g. `<from>.R`,
+#' `<from>.Rmd`, `citations/references_<from>.bib`), and the module's name is replaced
+#' inside the `.R`, `.Rmd`, `.qmd`, `.md`, `.bib` and `.yaml` files outside `data/`.
+#' Only whole names are replaced, where no letter or digit touches the name
+#' (`doEvent.<from>` and `<from>_eventFlow.png` are, `<from>Extra` is not), so a module
+#' named with an ordinary word (e.g. `"fire"`) will also have that word replaced in
+#' prose: check the copy.
+#'
 #' @param from  The name of the module to copy.
 #'
-#' @param to    The name of the copy.
+#' @param to    The name of the copy. It replaces every whole-word `from` in the module's
+#'              file names and in its `.R`, `.Rmd`, `.qmd`, `.md`, `.bib` and `.yaml` files,
+#'              prose included: a module named with an ordinary word (e.g. `"fire"`) will
+#'              have that word replaced in its documentation too, so check the copy.
 #'
 #' @param path  The path to a local module directory. Defaults to the path set by
 #'              the `spades.modulePath` option. See [setPaths()].
+#'
+#' @param data  Logical. Copy the files in the module's `data/` folder? Default `FALSE`:
+#'              only `data/CHECKSUMS.txt` and `data/.gitignore` are copied, and the copy
+#'              gets its data the way the original does (e.g. `reproducible::prepInputs()`).
 #'
 #' @param ...   Additional arguments to `file.copy`, e.g., `overwrite = TRUE`.
 #'
@@ -753,52 +783,36 @@ setGeneric("copyModule", function(from, to, path, ...) {
 setMethod(
   "copyModule",
   signature = c(from = "character", to = "character", path = "character"),
-  definition = function(from, to, path, ...) {
-    ## test the directory actually being created, not a bare relative name
-    ## resolved against the working directory
-    if (!dir.exists(file.path(path, to))) {
-      dir.create(file.path(path, to))
-      dir.create(file.path(path, to, "data"))
-      dir.create(file.path(path, to, "tests"))
-      dir.create(file.path(path, to, "tests", "testthat"))
-    }
+  definition = function(from, to, path, data = FALSE, ...) {
+    src <- file.path(path, from)
+    dst <- file.path(path, to)
+    ## the standard folders, even when the original has nothing in them
+    for (d in c("data", file.path("tests", "testthat")))
+      dir.create(file.path(dst, d), recursive = TRUE, showWarnings = FALSE)
 
-    files <- dir(file.path(path, from), full.names = TRUE, recursive = TRUE)
+    rel <- dir(src, recursive = TRUE, all.files = TRUE, no.. = TRUE)
+    parts <- strsplit(rel, "/", fixed = TRUE)
+    keep <- !vapply(parts, function(x) ".git" %in% x, logical(1))
+    inData <- vapply(parts, function(x) length(x) > 1 && x[1] == "data", logical(1))
+    if (!isTRUE(data))
+      keep <- keep & (!inData | rel %in% c("data/CHECKSUMS.txt", "data/.gitignore"))
+    rel <- rel[keep]
+    inData <- inData[keep]
 
-    ## files in base dir
-    ids <- which(basename(dirname(files)) == from)
-    result <- file.copy(from = files[ids],
-                        to = file.path(path, to), ...)
-    result <- c(result, file.rename(from = file.path(path, to, paste0(from, ".R")),
-                                    to = file.path(path, to, paste0(to, ".R"))))
-    result <- c(result, file.rename(from = file.path(path, to, paste0(from, ".Rmd")),
-                                    to = file.path(path, to, paste0(to, ".Rmd"))))
-    if (file.exists(file.path(path, to, paste0(from, ".pdf")))) {
-      result <- c(result, file.rename(from = file.path(path, to, paste0(from, ".pdf")),
-                                      to = file.path(path, to, paste0(to, ".pdf"))))
-    }
+    ## the module's name as a whole name: no letter or digit touches it, so it is found in
+    ## doEvent.<name>, citations/references_<name>.bib and figures/<name>_eventFlow.png
+    pat <- paste0("(?<![A-Za-z0-9])", gsub("([.])", "\\\\\\1", from), "(?![A-Za-z0-9])")
+    relTo <- file.path(dirname(rel), gsub(pat, to, basename(rel), perl = TRUE))
+    relTo <- sub("^\\./", "", relTo)
+    for (d in unique(dirname(file.path(dst, relTo))))
+      dir.create(d, recursive = TRUE, showWarnings = FALSE)
+    result <- file.copy(from = file.path(src, rel), to = file.path(dst, relTo), ...)
 
-    ## files in "data" dir
-    ids <- which(basename(dirname(files)) == "data")
-    if (length(ids) > 0) {
-      result <- c(result, file.copy(from = files[ids],
-                        to = file.path(path, to, "data"), ...))
-    }
-
-    ## files in "tests" dir -- the directory is `tests`, plural (see the
-    ## dir.create above and the destination below); matching "test" meant a
-    ## file sitting directly in tests/ (e.g. unitTests.R) was never copied
-    ids <- which(basename(dirname(files)) == "tests")
-    if (length(ids) > 0) {
-      result <- c(result, file.copy(from = files[ids],
-                                    to = file.path(path, to, "tests"), ...))
-    }
-
-    ## files in "testthat" subdir
-    ids <- which(basename(dirname(files)) == "testthat")
-    if (length(ids) > 0) {
-      result <- c(result, file.copy(from = files[ids],
-                                    to = file.path(path, to, "tests", "testthat"), ...))
+    txt <- result & !inData & grepl("\\.(R|Rmd|qmd|md|bib|ya?ml)$", relTo, ignore.case = TRUE)
+    for (f in file.path(dst, relTo[txt])) {
+      lines <- readLines(f, warn = FALSE)
+      new <- gsub(pat, to, lines, perl = TRUE)
+      if (!identical(new, lines)) writeLines(new, f)
     }
 
     if (!all(result)) warning("some module files could not be copied.")

@@ -12,8 +12,8 @@ Description: Provides the core framework for a discrete event system to
 URL:
     https://spades-core.predictiveecology.org/,
     https://github.com/PredictiveEcology/SpaDES.core
-Date: 2026-08-29
-Version: 3.2.1
+Date: 2026-12-11
+Version: 3.3.0
 Authors@R: c(
     person("Alex M", "Chubaty", , "achubaty@for-cast.ca", role = c("aut"),
            comment = c(ORCID = "0000-0001-7146-8135")),
@@ -28,8 +28,7 @@ Authors@R: c(
   )
 Depends:
     R (>= 4.3),
-    quickPlot (>= 1.0.2),
-    reproducible (>= 3.0.0)
+    reproducible (>= 3.3.0)
 Imports:
     cli,
     codetools,
@@ -48,6 +47,7 @@ Imports:
     whisker
 Suggests:
     archive,
+    bookdown,
     CircStats,
     xml2,
     xmlparsedata,
@@ -62,6 +62,7 @@ Suggests:
     googledrive,
     httr,
     httr2,
+    kableExtra,
     knitr,
     lattice,
     lme4,
@@ -69,7 +70,9 @@ Suggests:
     magrittr,
     pkgload,
     png,
+    quickPlot,
     RColorBrewer (>= 1.1-2),
+    ragg,
     raster (>= 2.5-8),
     rmarkdown,
     roxygen2,
@@ -77,10 +80,18 @@ Suggests:
     RSQLite,
     rstudioapi,
     sp,
+    SpaDES.docs (>= 0.6.6),
     SpaDES.tools (>= 2.1.1),
+    systemfonts,
     tcltk,
     testthat (>= 1.0.2),
+    textshaping,
     withr
+Remotes:
+    PredictiveEcology/Require@development,
+    PredictiveEcology/reproducible@development,
+    PredictiveEcology/SpaDES.docs@development,
+    PredictiveEcology/SpaDES.tools@development
 Encoding: UTF-8
 Language: en-CA
 License: GPL-3
@@ -88,6 +99,7 @@ VignetteBuilder: knitr, rmarkdown
 BugReports: https://github.com/PredictiveEcology/SpaDES.core/issues
 ByteCompile: yes
 Collate: 
+    'DESCRIPTIONfromModule.R'
     'module-dependencies-class.R'
     'misc-methods.R'
     'environment.R'
@@ -97,6 +109,9 @@ Collate:
     'simList-accessors.R'
     'Plots.R'
     'cache.R'
+    'cacheChainingJump.R'
+    'cacheKeyReachable.R'
+    'cacheWholeRun.R'
     'check.R'
     'priority.R'
     'checkpoint.R'
@@ -108,7 +123,15 @@ Collate:
     'convertToPackage.R'
     'copy.R'
     'debugging.R'
+    'dotParameters.R'
     'downloadData.R'
+    'eventStops.R'
+    'eventflow-eval.R'
+    'eventflow-objects.R'
+    'eventflow-plot-objects.R'
+    'eventflow-plot.R'
+    'eventflow-read.R'
+    'eventflow.R'
     'simulation-parseModule.R'
     'simulation-simInit.R'
     'load.R'
@@ -117,17 +140,20 @@ Collate:
     'modActiveBinding.R'
     'module-define.R'
     'module-dependencies-methods.R'
+    'module-imports.R'
     'module-malformed.R'
     'module-param-check.R'
     'module-repository.R'
     'module-template.R'
     'moduleCoverage.R'
     'moduleMetadata.R'
+    'moduleRmdToVignette.R'
+    'object-provenance.R'
     'objectSynonyms.R'
+    'objectsDefined.R'
     'options.R'
     'paths.R'
     'plotting-diagrams.R'
-    'plotting.R'
     'progress.R'
     'project-template.R'
     'reexports.R'

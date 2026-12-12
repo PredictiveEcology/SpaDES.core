@@ -891,3 +891,71 @@ test_that("convertToPackage testing", {
   # pkgload::unload(testName2)
   #}
 })
+
+test_that("evalWithActiveCode does not force the mod active binding", {
+  ## Regression: evalWithActiveCode() used Copy(sim$.mods) to detach the module
+  ## environments from the caller's sim. Copy() on an environment goes via
+  ## as.list(all.names = TRUE), which *evaluates* active bindings, and forcing
+  ## `mod` returns .modObjs[[currentModule(sim)]] -- so the whole per-module
+  ## object store was deep copied, once per module environment, for every parsed
+  ## file of every module. Reloading a large simList spent minutes in
+  ## data.table::copy(). See .cloneEnvDeep().
+  testInit(smcc = FALSE, debug = FALSE)
+
+  newModule("testActiveBinding", tmpdir, open = FALSE)
+  mySim <- simInit(times = list(start = 0, end = 0),
+                   paths = list(modulePath = tmpdir),
+                   modules = "testActiveBinding")
+
+  bigObj <- 1:10
+  mySim@.xData[[".modObjs"]][["testActiveBinding"]]$big <- bigObj
+  mySim <- SpaDES.core:::currentModuleTemporary(mySim, "testActiveBinding")
+
+  modEnv <- mySim@.xData[[".mods"]][["testActiveBinding"]]
+  expect_true(bindingIsActive("mod", modEnv))
+
+  ## ask the module code itself whether its `mod` arrived as a live binding.
+  ## (The temp sim's own .modObjs are deliberately empty -- Copy(objects = FALSE)
+  ## -- which is precisely why forcing `mod` was wrong: it reached past the copy
+  ## and materialized the *caller's* store.)
+  code <- parse(text =
+    'stillActive <- bindingIsActive("mod", sim@.xData[[".mods"]][["testActiveBinding"]])')
+  SpaDES.core:::evalWithActiveCode(code, modEnv, sim = mySim)
+
+  ## with the old Copy(sim$.mods) this was FALSE: `mod` had been materialized
+  expect_true(modEnv$stillActive)
+
+  ## and the caller's store is untouched
+  expect_identical(mySim@.xData[[".modObjs"]][["testActiveBinding"]]$big, bigObj)
+})
+
+test_that("module code does not leave `sim` in the module environment", {
+  ## Regression: evalWithActiveCode() re-runs a top-level expression that fails in its first pass
+  ## ("active code") in an environment holding the caller's `sim`, then copied that whole
+  ## environment, `sim` included, into the module environment. Caching the module's
+  ## .inputObjects then digested the simList inside itself until the C stack ran out.
+  testInit(smcc = FALSE, debug = FALSE)
+
+  newModule("testNoSimLeak", tmpdir, open = FALSE)
+  ## compiler::cmpfun() at top level (as Biomass_core does) failed in the first pass while that
+  ## pass's environment held `.packageName` (compiler: "namespace found within global environments")
+  cat(file = file.path(tmpdir, "testNoSimLeak", "R", "compiled.R"),
+      "f <- compiler::cmpfun(function(x) x + 1)",
+      "globalVariables('col1')", sep = "\n")
+  mySim <- simInit(times = list(start = 0, end = 0),
+                   paths = list(modulePath = tmpdir),
+                   modules = "testNoSimLeak")
+  modEnv <- mySim@.xData[[".mods"]][["testNoSimLeak"]]
+  expect_identical(modEnv$f(1), 2)
+  expect_false(exists("sim", envir = modEnv, inherits = FALSE))
+
+  ## genuinely active code: fails in the first pass, runs in the second
+  rm(list = intersect("sim", ls(modEnv, all.names = TRUE)), envir = modEnv)
+  parentFrame <- new.env()
+  parentFrame$zzOnlyInParentFrame <- 1
+  code <- parse(text = "y <- zzOnlyInParentFrame")
+  active <- SpaDES.core:::evalWithActiveCode(code, modEnv, parentFrame = parentFrame, sim = mySim)
+  expect_true(active)
+  expect_identical(modEnv$y, 1)
+  expect_false(exists("sim", envir = modEnv, inherits = FALSE))
+})

@@ -3,16 +3,14 @@ utils::globalVariables("str")
 baseClassesCanHandle <- c("pdf", "jpeg", "png", "tiff", "bmp")
 ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "bmp", "svg", "wmf")
 
-#' `Plot` wrapper intended for use in a SpaDES module
+#' Plotting wrapper intended for use in a SpaDES module
 #'
 #' This is a single function call that allows a user to change which format in which
 #' the plots will occur.
 #' Specifically, the two common formats would be to `"screen"` or to disk as an image file,
 #' such as `"png"`.
 #' *This has currently been tested with `ggplot2`, `RasterLayer`, and `tmap` objects.*
-#' The default (or change with e.g., `fn = "print", usePlot = FALSE`) uses
-#' `Plot` internally, so individual plots may be rearranged. When saved to
-#' disk (e.g., via `type = 'png'`), then `Plot` will not be used and the single object
+#' When saved to disk (e.g., via `type = 'png'`), the single object
 #' that is the result of this `Plots` call will be saved to disk.
 #' This function requires at least 2 things: a plotting function and arguments passed
 #' to that function (which could include `data`, but commonly would simply be named
@@ -21,8 +19,6 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #'
 #' @note **This is still experimental and could change in the next release.**
 #'
-#' `Plots` now has experimental support for "just a `Plot` call", but with `types` specified.
-#' See examples.
 #' The devices to save on disk will have some different behaviours to the screen representation,
 #' since "wiping" an individual plot on a device doesn't exist for a file device.
 #'
@@ -35,18 +31,19 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #'     }
 #'
 #' To turn off plotting both to screen and disk, set both
-#' `.plotInititalTime = NA` and `.plots = NA` or any other
+#' `.plotInitialTime = NA` and `.plots = NA` (see [dotParameters]) or any other
 #' value that will not trigger a TRUE with a `grepl` with the `types`
 #' argument (e.g., `""` will omit all saving).
 #'
 #' @param data An (optional) arbitrary data object. If supplied, it will be passed as
-#'   the first argument to `Plot` function, and should contain all the data
+#'   the first argument to `fn`, and should contain all the data
 #'   required for the inner plotting. If passing a `RasterLayer`,
 #'   it may be a good idea to set `names(RasterLayer)` so that
 #'   multiple layers can be plotted without overlapping each other. When a custom `fn`
 #'   is used and all arguments for `fn` are supplied and named, then this can be omitted.
 #'   See examples.
-#' @param fn An arbitrary plotting function. If not provided, defaults to using `quickPlot::Plot`
+#' @param fn An arbitrary plotting function. If not provided, defaults to `terra::plot` for
+#'   spatial objects and `plot` otherwise.
 #' @param filename A name that will be the base for the files that will be saved, i.e,
 #'   do not supply the file extension, as this will be determined based on `types`.
 #'   If a user provides this as an absolute path, it will override the `path`
@@ -60,18 +57,34 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #'   else will have visuals plotted to screen device. This is here for backwards
 #'   compatibility. A developer should set in the module to the intended initial
 #'   plot time and leave it, i.e., *not* `NA`.
-#' @param ggsaveArgs An optional list of arguments passed to `ggplot2::ggsave`
-#' @param deviceArgs An optional list of arguments passed to one of `png`,
-#'       `pdf`, `tiff`, `bmp`, or `jgeg`.
-#'       This is useful when the plotting function is not creating a `ggplot` object,
-#'       e.g., plotting a `RasterLayer`.
+#' @param ggsaveArgs An optional list of arguments passed to `ggplot2::ggsave`.
+#'       When \pkg{ragg} is installed and `ggsaveArgs` names no `device`, `"png"`,
+#'       `"jpeg"` and `"tiff"` figures are saved with `ragg::agg_png()`,
+#'       `ragg::agg_jpeg()` and `ragg::agg_tiff()`; `type` and `antialias`, which only
+#'       the \pkg{grDevices} devices take, are then dropped.
+#' @param deviceArgs An optional list of arguments passed to the device that saves
+#'       a figure that is not a `ggplot` object, e.g., a plotted `RasterLayer`:
+#'       `ragg::agg_png()`, `ragg::agg_jpeg()` or `ragg::agg_tiff()` for `"png"`,
+#'       `"jpeg"` and `"tiff"` when \pkg{ragg} is installed (it is faster than
+#'       the cairo and Xlib devices), otherwise `png`, `jpeg` or `tiff`; `pdf` or
+#'       `bmp` for those types. A ragg device takes `bg`, but not `type` or
+#'       `antialias`, which are dropped; any other argument it does not take is
+#'       dropped with a warning.
 #'
-#' @param usePlot Logical. If `TRUE`, the default, then the plot will occur
-#'   with `quickPlot::Plot`, so it will be arranged with previously existing plots.
+#' @param usePlot Deprecated and ignored, with a warning if `TRUE`. It used to send
+#'   screen output through `quickPlot::Plot`, which SpaDES.core no longer uses.
 #'
 #' @param useCache Logical or character vector. If `TRUE`, caching is enabled for
 #'   all non-screen output types. If a character vector, caching is enabled only
 #'   for the matching `types`. Default is `FALSE`.
+#'
+#' @param .cacheExtra Used only with `useCache`. Any object that changes whenever the figure
+#'   would change, e.g., the `cacheId` or digest of what `data` is made from. When given, the
+#'   cache record is keyed on it instead of on `data`, and is checked before `data` is evaluated,
+#'   so on a hit `data` is never built (unless `types` includes `"raw"`). The saved files are still
+#'   checked against the record and added to `outputs(sim)`. Use this instead of wrapping `Plots()`
+#'   in `Cache()`: on a `Cache()` hit `Plots()` does not run, so the files are not added to
+#'   `outputs(sim)`.
 #'
 #' @param envir The environment where the `data` argument should be evaluated if it is
 #'   a `call`. Normally, this should be left at its default, `parent.frame()`.
@@ -103,8 +116,7 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #' @include simList-accessors.R
 #' @importFrom grDevices dev.off dev.cur
 #' @importFrom qs2 qs_save
-#' @importFrom quickPlot clearPlot Plot
-#' @importFrom rlang as_label is_quosure
+#' @importFrom rlang as_label is_quosure %||%
 #' @importFrom terra writeRaster
 #' @importFrom tools file_path_sans_ext
 #'
@@ -135,12 +147,11 @@ ggplotClassesCanHandle <- c("eps", "ps", "tex", "pdf", "jpeg", "tiff", "png", "b
 #'       .plotInitialTime = 1
 #'     )
 #'
-#'     # Can also be used like quickPlot::Plot, but with control over output type
+#'     # Spatial objects are drawn with terra::plot, with control over output type
 #'     r <- terra::rast(terra::ext(0,10,0,10),
 #'                      vals = sample(1:3, size = 100, replace = TRUE))
 #'     Plots(r, types = c("screen", "png"), filename = tempfile(),
-#'           deviceArgs = list(width = 700, height = 500),
-#'           usePlot = TRUE)
+#'           deviceArgs = list(width = 700, height = 500))
 #'
 #'     # with ggplotify, Plots can also be used to plot/save
 #'     # non-ggplot objects:
@@ -165,7 +176,7 @@ Plots <- function(data, fn, filename,
                   .plotInitialTime = quote(params(sim)[[currentModule(sim)]]$.plotInitialTime),
                   ggsaveArgs = list(), usePlot = getOption("spades.PlotsUsePlot", FALSE),
                   deviceArgs = list(), envir = parent.frame(), useCache = FALSE,
-                  ...) {
+                  .cacheExtra = NULL, ...) {
   simIsIn <- NULL
   if (any(is(types, "call") || is(path, "call") || is(.plotInitialTime, "call"))) {
     simIsIn <- parent.frame() # try for simplicity sake... though the .whereInStack would get this too
@@ -220,24 +231,6 @@ Plots <- function(data, fn, filename,
   ## has to be "screen" in .plots and also .plotInitialTime, if set, must be non-NA. Best way is don't set.
   needScreen <- !isTRUE(is.na(.plotInitialTime)) && any(grepl("screen", types))
 
-  if (missing(data)) {
-    data <- NULL
-  } else {
-    if (is.call(data))
-      data <- eval(data, envir)
-  }
-  if (missing(fn)) {
-    if (isTRUE(usePlot)) {
-      fn <- Plot
-    } else {
-      if (inherits(data, c("SpatRaster", "SpatVector", "sf", "Raster", "sp")))
-        fn <- terra::plot
-      else
-        fn <- plot
-    }
-  }
-  fnIsPlot <- identical(fn, Plot) # || identical(fn, plot) || identical(fn, terra::plot)
-
   saveTypes <- setdiff(types, "screen")
   filenamesForSave <- character(length(saveTypes)) |> setNames(saveTypes)
   funsUsed <- character(length(saveTypes)) |> setNames(saveTypes)
@@ -263,21 +256,66 @@ Plots <- function(data, fn, filename,
         path <- eval(path, envir = simIsIn)
     }
 
+    if (is.null(simIsIn) && is.call(path))
+      path <- "."
     if (is(path, "character")) {
       checkPath(path, create = TRUE)
     }
-
-    if (needSaveRaw) {
-      if (is(data, "Raster") || is(data, "SpatRaster")) {
-        filenamesForSave[["raw"]] <- file.path(path, paste0(filename, "_data.tif"))
-        funsUsed[["raw"]] <- "terra::writeRaster"
-      } else {
-        filenamesForSave[["raw"]] <- file.path(path, paste0(filename, "_data.qs2"))
-        funsUsed[["raw"]] <- "qs2::qs_save"
-      }
-    }
+    filenameStart <- file.path(path, filename)
   }
   objChar <- "object"
+
+  needNewPlot <- TRUE
+  hasNonScreenTypes <- length(saveTypes) > 0
+  useCache <- hasNonScreenTypes && (isTRUE(useCache) || length(intersect(types, useCache)) > 0)
+  cacheChecked <- FALSE
+  ## With `.cacheExtra`, the cache record is keyed on it in place of `data`, and is read here, before
+  ##   `data` is evaluated: on a hit, `data` is never built. "raw" saves `data` itself, and its file
+  ##   name depends on the class of `data`, so it is checked below, after `data`.
+  if (useCache && !is.null(.cacheExtra) && !needSaveRaw) {
+    filenamesForSave[] <- .figureFilename(filenameStart, saveTypes)
+    useCacheNNP <- useCacheNeedNewPlot(filenamesForSave, ...) # creates a TRUE if it needs new plot
+    cacheId <- cacheId(useCacheNNP)
+    needNewPlot <- useCacheNNP
+    cacheChecked <- TRUE
+    if (!needNewPlot) {
+      if (exists("sim", inherits = FALSE)) {
+        funsUsed[] <- .savedFigureFuns(cacheId, saveTypes)
+        sim <- .recordSavedFigures(sim, filenamesForSave, funsUsed, character(0), needNewPlot, ...)
+        assign("sim", sim, envir = simIsIn)
+      }
+      on.exit() # clear the clearCache
+      return(invisible(NULL))
+    }
+  }
+
+  if (missing(data)) {
+    data <- NULL
+  } else {
+    if (is.call(data))
+      data <- eval(data, envir)
+  }
+  if (isTRUE(usePlot)) {
+    warning("Plots(usePlot = TRUE) and options(spades.PlotsUsePlot = TRUE) are deprecated and ",
+            "ignored: SpaDES.core no longer uses quickPlot.",
+            call. = FALSE)
+  }
+  if (missing(fn)) {
+    if (inherits(data, c("SpatRaster", "SpatVector", "sf", "Raster", "sp")))
+      fn <- terra::plot
+    else
+      fn <- plot
+  }
+
+  if (needSaveRaw) {
+    if (is(data, "Raster") || is(data, "SpatRaster")) {
+      filenamesForSave[["raw"]] <- file.path(path, paste0(filename, "_data.tif"))
+      funsUsed[["raw"]] <- "terra::writeRaster"
+    } else {
+      filenamesForSave[["raw"]] <- file.path(path, paste0(filename, "_data.qs2"))
+      funsUsed[["raw"]] <- "qs2::qs_save"
+    }
+  }
 
   # Setup one special case of gg
   gg <- NULL
@@ -286,134 +324,54 @@ Plots <- function(data, fn, filename,
   }
 
   if (needSave) {
-    if (is.null(simIsIn)) {
-      if (is.call(path)) {
-        path <- "."
-      }
-    }
-    filenameStart <- file.path(path, filename)
-    if (fnIsPlot || ( !is(gg, "gg") && !is(data, "gg")) ) {
+    if (( !is(gg, "gg") && !is(data, "gg")) ) {
       for (bsf in intersect(baseClassesCanHandle, types)) {
-        filenamesForSave[[bsf]] <- paste0(filenameStart, ".", bsf)
-        funsUsed[[bsf]] <- .guessPkgFun(bsf)
+        filenamesForSave[[bsf]] <- .figureFilename(filenameStart, bsf)
+        funsUsed[[bsf]] <- .figureDevice(bsf)$name
       }
     } else {
       for (ggsf in intersect(ggplotClassesCanHandle, types)) {
-        filenamesForSave[[ggsf]] <- paste0(filenameStart, ".", ggsf)
+        filenamesForSave[[ggsf]] <- .figureFilename(filenameStart, ggsf)
         funsUsed[[ggsf]] <- "ggplot2::ggsave"
       }
     }
 
     if (any(grepl(objChar, types))) {
-      filenamesForSave[[objChar]] <- paste0(filenameStart, "_gg.qs2")
+      filenamesForSave[[objChar]] <- .figureFilename(filenameStart, objChar)
       funsUsed[[objChar]] <- "qs2::qs_save"
     }
   }
 
-  needNewPlot <- TRUE
-  
-  hasNonScreenTypes <- length(setdiff(types, "screen")) > 0
-  useCache <- hasNonScreenTypes && (isTRUE(useCache) || length(intersect(types, useCache)) > 0)
-  if (useCache) {
+  if (useCache && !cacheChecked) {
     useCacheNNP <- useCacheNeedNewPlot(filenamesForSave, ...) # creates a TRUE if it needs new plot
     cacheId <- cacheId(useCacheNNP)
     needNewPlot <- useCacheNNP
   }
 
   if (needNewPlot) {
-    if (fnIsPlot) {
-      ## make dummies
-      gg <- 1
-      objNamePassedToData1 <- substitute(data)
-      origEnv <- parent.frame()
-      objNamePassedToData <- evalAttempt(objNamePassedToData1, origEnv)
-      if (!is.character(objNamePassedToData)) {
-        objNamePassedToData <- deparse1(objNamePassedToData)
-      }
-
-      ## Try to see if the object is in the parent.frame(). If it isn't, default back to here.
-      if (!objNamePassedToData %in% ls(origEnv))
-        origEnv <- environment()
-      if (!(is(data, "list") && length(names(data)) == length(data))) {
-        ggListToScreen <- list(data)
-        names(ggListToScreen) <- objNamePassedToData
+    if ( (needScreen || needSave) ) {
+      if (missing(data) || is.null(data)) {
+        gg <- fn(...)
       } else {
-        ggListToScreen <- data
-      }
-    } else {
-      if ( (needScreen || needSave) ) {
-        if (missing(data) || is.null(data)) {
-          gg <- fn(...)
+        gg <- NULL
+        if (is(data, "ggplot")) {
+          gg <- data
         } else {
-          gg <- NULL
-          if (is(data, "ggplot")) {
-            gg <- data
-          } else {
-            # don't plot or terra::plot if needScreen is FALSE
-            if ( (!(identical(plot, fn) || identical(terra::plot, fn)) ) || needScreen)
-              gg <- fn(data, ...) # This will plot to screen if it is base::plot or terra::plot
-          }
-        }
-
-        if (!is(gg, ".quickPlot")) {
-          ggListToScreen <- setNames(list(gg), "gg")
-          if (!is.null(gg$labels$title) && needScreen) {
-            ggListToScreen <- setNames(ggListToScreen,
-                                       format(paste(gg$labels$title, collapse = " ")))
-            ggListToScreen[[1]]$labels$title <- NULL
-          }
+          # don't plot or terra::plot if needScreen is FALSE
+          if ( (!(identical(plot, fn) || identical(terra::plot, fn)) ) || needScreen)
+            gg <- fn(data, ...) # This will plot to screen if it is base::plot or terra::plot
         }
       }
     }
 
     if (needScreen) {
-      if (fnIsPlot) {
-        if (is.list(data)) {# || is(data, "RasterStack") || is(data, "RasterBrick") ||
-          #    (is(data, "SpatRaster") || is(data, "SpatVector")) && nlayers2(data) > 1)
-          #  {
-          dataListToScreen <- data
-        } else {
-          dataListToScreen <- list(data)
-        }
-        if (is(data, "ggplot")) {
-          dataListToScreen <- setNames(list(data), "gg")
-          if (!is.null(data$labels$title) && needScreen) {
-            dataListToScreen <- setNames(dataListToScreen, data$labels$title)
-            dataListToScreen[[1]]$labels$title <- NULL
-          }
-        } else {
-          if (!is.null(objNamePassedToData)) {
-            dataListToScreen <- setNames(dataListToScreen, objNamePassedToData)
-          } else {
-            if (!is.null(names(data))) {
-              dataListToScreen <- setNames(dataListToScreen, names(data))
-            } else {
-              dataListToScreen <- setNames(dataListToScreen, "data")
-            }
-          }
-        }
-
-        ## Necessary for inheritance -- pass the environment with correct inheritance
-        if (!is.null(simIsIn)) {
-          newEnv <- new.env(parent = simIsIn)
-        } else {
-          newEnv <- environment()
-        }
-        newEnv$dataListToScreen <- dataListToScreen
-        gg <- fn(dataListToScreen, ..., env = newEnv)
-
-      } else {
-        if (is(gg, "gg"))
-          if (!requireNamespace("ggplot2")) stop("Please install ggplot2")
-        if (usePlot) {
-          names(ggListToScreen) <- gsub(names(ggListToScreen), pattern = " |(\\\n)|[[:punct:]]", replacement = "_")
-          Plot(ggListToScreen, addTo = gg$labels$title)
-        } else {
-          if ((!(identical(fn, plot) || identical(fn, terra::plot)) || is(gg, "gg")) &&
-              !is(gg, ".quickPlot")) {
-            print(gg)
-          }
-        }
+      if (is(gg, "gg"))
+        if (!requireNamespace("ggplot2")) stop("Please install ggplot2")
+      ## only an object that draws when printed (ggplot, patchwork, lattice, a recorded plot); a
+      ## base-graphics fn has already drawn, and printing what it returns (e.g. its data, invisibly)
+      ## dumped that to the console
+      if (inherits(gg, c("gg", "ggplot", "trellis", "recordedplot"))) {
+        print(gg)
       }
     }
   }
@@ -432,17 +390,16 @@ Plots <- function(data, fn, filename,
       needSave <- TRUE
     }
   }
-  isBaseFormat <- fnIsPlot || (!is(gg, "gg") && !is(data, "gg"))
+  isBaseFormat <- (!is(gg, "gg") && !is(data, "gg"))
   failedFiles <- character(0)
   if (needSave && needNewPlot) {
     if (isBaseFormat) {
       for (bsf in intersect(baseClassesCanHandle, types)) {
-        type <- get(bsf)
+        dev <- .figureDevice(bsf)
         theFilename <- filenamesForSave[[bsf]]
 
         # the plot saving ###
-        do.call(type, modifyList2(list(theFilename), deviceArgs))
-        if (isTRUE(fnIsPlot)) clearPlot()
+        do.call(dev$fun, modifyList2(list(theFilename), .deviceArgsFor(dev$fun, deviceArgs)))
         if (missing(data) || is.null(data)) {
           plotted <- fn(...)
         } else {
@@ -454,7 +411,7 @@ Plots <- function(data, fn, filename,
                   conditionMessage(attr(plotted, "condition")))
           failedFiles <- c(failedFiles, theFilename)
         } else {
-          funsUsed[[bsf]] <- .guessPkgFun(bsf)
+          funsUsed[[bsf]] <- dev$name
         }
         # end plot saving ###
       }
@@ -467,6 +424,7 @@ Plots <- function(data, fn, filename,
         args <- list(plot = gg, filename = theFilename)
         if (length(ggsaveArgs))
           args <- modifyList2(args, ggsaveArgs)
+        args <- .ggsaveArgsFor(ggsf, args)
         do.call(ggplot2::ggsave, args = args)
         funsUsed[[ggsf]] <- "ggplot2::ggsave"
         # end plot saving ###
@@ -478,25 +436,8 @@ Plots <- function(data, fn, filename,
   }
 
   if (needSave || needSaveRaw) {
-    if (exists("sim", inherits = FALSE)) {
-      for (i in seq(filenamesForSave)) {
-        if (filenamesForSave[i] %in% failedFiles) next
-
-        sim@outputs <- outputsAppend(
-          outputs = sim@outputs, saveTime = time(sim),
-          objectName = tools::file_path_sans_ext(basename(filenamesForSave[i])),
-          file = filenamesForSave[i],
-          fun = funsUsed[i],
-          ...
-        )
-        sim <- rmDups(sim)
-
-        if (needNewPlot)
-          message("Saved figure to: ", filenamesForSave[i])
-        else
-          message("Previously saved figure (", filenamesForSave[i], ") still valid")
-      }
-    }
+    if (exists("sim", inherits = FALSE))
+      sim <- .recordSavedFigures(sim, filenamesForSave, funsUsed, failedFiles, needNewPlot, ...)
   }
 
   if (useCache) {
@@ -504,8 +445,12 @@ Plots <- function(data, fn, filename,
     for (i in seq(filenamesForSave)) {
       type <- typesNoScreen[i]
       filenameSaved <- .robustDigest(asPath(filenamesForSave[i]))[[1]]
-      if (needNewPlot)
+      if (needNewPlot && !is.null(cacheId)) { # NULL when caching is off: no record to tag
+        ## read back on a `.cacheExtra` hit, which returns before `data` would say which fun it was;
+        ##   written first, as a hit needs the savedFile tags
+        .addTagsRepo(cacheId, cachePath = cachePath(sim), tagKey = tagKeySavedFun, tagValue = paste0(type, ":", funsUsed[i]))
         .addTagsRepo(cacheId, cachePath = cachePath(sim), tagKey = tagKeySavedFile, tagValue = paste0(type, ":", filenameSaved))
+      }
     }
   }
 
@@ -552,31 +497,70 @@ anyPlotting <- function(.plots) {
   return(paste0(pkgName, "::", bsf))
 }
 
-evalAttempt <- function(subs, envir) {
-  if (length(subs) > 2) {
-    subsOrig <- subs
-    out <- try(eval(subs[[3]], envir = envir), silent = TRUE)
-    if (is(out, "try-error"))
-      subs <- subsOrig
-    else
-      subs[[3]] <- out
+## The ragg device for each image type it can write in place of the grDevices one
+.raggDevices <- c(png = "agg_png", jpeg = "agg_jpeg", tiff = "agg_tiff")
 
-    if (is.call(subs[[2]])) {
-      out <- try(evalAttempt(subs[[2]], envir = envir), silent = TRUE)
-      if (!is(out, "try-error"))
-        subs[[2]] <- out
+## Whether ragg is installed (a function, so tests can mock it)
+.raggAvailable <- function() requireNamespace("ragg", quietly = TRUE)
 
-    }
-    if (is(out, "try-error"))
-      subs <- subsOrig
+## The device that saves a base-graphics figure of type `bsf`, and its "pkg::fun" name: ragg's for
+##   png, jpeg and tiff when ragg is installed (faster than the cairo and Xlib devices, and what
+##   ggplot2::ggsave() uses for these types), otherwise the grDevices one.
+.figureDevice <- function(bsf) {
+  if (bsf %in% names(.raggDevices) && .raggAvailable()) {
+    fun <- .raggDevices[[bsf]]
+    list(fun = getExportedValue("ragg", fun), name = paste0("ragg::", fun))
+  } else {
+    list(fun = get(bsf), name = .guessPkgFun(bsf))
   }
-  subs
 }
 
+## `deviceArgs` are written for the grDevices devices; the ragg devices take only their own arguments,
+##   so another one would be an error. For a device without `...` (ragg's; also grDevices' png, jpeg
+##   and tiff on Windows, which name their arguments): `bg` becomes `background` if the device has no
+##   `bg` (older ragg); `type` and `antialias`, which choose a grDevices backend, are dropped if the
+##   device does not take them; any other argument the device does not take is dropped with a
+##   warning.
+.deviceArgsFor <- function(dev, deviceArgs) {
+  fmls <- names(formals(dev))
+  if (!length(deviceArgs) || is.null(names(deviceArgs)) || "..." %in% fmls)
+    return(deviceArgs)
+  nms <- names(deviceArgs)
+  if (!"bg" %in% fmls && "background" %in% fmls && "bg" %in% nms && !"background" %in% nms)
+    names(deviceArgs)[nms == "bg"] <- "background"
+  deviceArgs[setdiff(c("type", "antialias"), fmls)] <- NULL
+  unknown <- setdiff(names(deviceArgs), c(fmls, ""))
+  if (length(unknown)) {
+    warning("Plots: the figure device does not take ", paste(sQuote(unknown, FALSE), collapse = ", "),
+            "; ignoring ", if (length(unknown) == 1) "it" else "them")
+    deviceArgs[unknown] <- NULL
+  }
+  deviceArgs
+}
 
+## `ggsave()` arguments for a figure of type `ggsf`: ragg's device for png, jpeg and tiff when ragg is
+##   installed and the caller named no `device`. ggsave() passes its other arguments on to that
+##   device, which does not take `type` or `antialias`, so they are dropped.
+.ggsaveArgsFor <- function(ggsf, args) {
+  if (!is.null(args[["device"]]) || !ggsf %in% names(.raggDevices) || !.raggAvailable())
+    return(args)
+  args[["device"]] <- getExportedValue("ragg", .raggDevices[[ggsf]])
+  args[c("type", "antialias")] <- NULL
+  args
+}
 
 useCacheNeedNewPlot <- function(filenamesForSave, envir = parent.frame(), ...) {
-  allArgs <- mget(formalArgs(Plots), envir = envir)
+  argNames <- formalArgs(Plots)
+  ## `.cacheExtra` stands in for `data`, which is not evaluated (see Plots()); nor is a missing `fn`,
+  ##   whose default is set from `data`
+  if (is.null(envir$.cacheExtra)) {
+    argNames <- setdiff(argNames, ".cacheExtra") # keys as before the argument existed
+  } else {
+    argNames <- setdiff(argNames, "data")
+    if (eval(quote(missing(fn)), envir))
+      argNames <- setdiff(argNames, "fn")
+  }
+  allArgs <- mget(argNames, envir = envir)
   # check dots
   mc <- match.call(Plots, sys.call(-1), expand.dots = TRUE)[-1]
   allNamed <- names(mc) %in% formalArgs(Plots)
@@ -591,16 +575,21 @@ useCacheNeedNewPlot <- function(filenamesForSave, envir = parent.frame(), ...) {
     allArgs[["data"]] <- .robustDigest(metadata)
   }
   cached <- list(allArgs) |> Cache(.functionName = paste0("Plots_", basename(filenamesForSave[[1]])))
+  ## With caching off (reproducible.useCache = FALSE, e.g. under spades.useCache = "eventsOnly")
+  ## Cache() hands the list straight back: no ".Cache" attribute, no cacheId. There is then nothing
+  ## to consult and nothing to clear -- and clearCache(cacheId = NULL) would empty the WHOLE cache
+  ## on the way out -- so the answer is simply "plot".
+  cid <- cacheId(cached)
+  if (is.null(cid)) return(TRUE)
   reproducible:::on.exit2({
-    clearCache(cacheId = cacheId(cached), ask = FALSE, verbose = FALSE)
+    clearCache(cacheId = cid, ask = FALSE, verbose = FALSE)
     message("Plots did not complete; clearing the cached record")
     })
-  
-  ret <- attr(cached, ".Cache")$newCache %in% TRUE
+
+  ret <- .newlyCached(cached)
   attributes(ret) <- attributes(cached)
-  if (ret %in% FALSE) { # means it doesn't need a new plotting
-    sc <- showCacheFast(cacheId = cacheId(cached))
-    files <- sc[tagKey %in% tagKeySavedFile]$tagValue
+  if (.loadedFromCache(cached)) { # means it doesn't need a new plotting
+    files <- .figureTags(cacheId(cached), tagKeySavedFile)
     digs <- .robustDigest(asPath(filenamesForSave))
     digsToCompare <- paste0(names(digs), ":", unname(digs))
     if (!all(files %in% digsToCompare)) {# don't have the correct files
@@ -612,6 +601,45 @@ useCacheNeedNewPlot <- function(filenamesForSave, envir = parent.frame(), ...) {
 }
 
 tagKeySavedFile <- "savedFile"
+tagKeySavedFun <- "savedFun"
+
+## Append the saved figure files to outputs(sim), as `saved = TRUE` rows.
+.recordSavedFigures <- function(sim, filenamesForSave, funsUsed, failedFiles, needNewPlot, ...) {
+  for (i in seq(filenamesForSave)) {
+    if (filenamesForSave[i] %in% failedFiles) next
+
+    sim@outputs <- outputsAppend(
+      outputs = sim@outputs, saveTime = time(sim),
+      objectName = tools::file_path_sans_ext(basename(filenamesForSave[i])),
+      file = filenamesForSave[i],
+      fun = funsUsed[i],
+      ...
+    )
+    sim <- rmDups(sim)
+
+    if (needNewPlot)
+      message("Saved figure to: ", filenamesForSave[i])
+    else
+      message("Previously saved figure (", filenamesForSave[i], ") still valid")
+  }
+  sim
+}
+
+.figureTags <- function(cacheId, tagKeyWanted) {
+  showCacheFast(cacheId = cacheId)[tagKey %in% tagKeyWanted]$tagValue
+}
+
+## The file a figure of each type is saved to (the "object" type is the plot object)
+.figureFilename <- function(filenameStart, type) {
+  paste0(filenameStart, ifelse(type == "object", "_gg.qs2", paste0(".", type)))
+}
+
+## The function that saved each type, from the cache record's `savedFun` tags (NA if the record has none).
+.savedFigureFuns <- function(cacheId, types) {
+  tv <- .figureTags(cacheId, tagKeySavedFun)
+  funs <- setNames(sub("^[^:]*:", "", tv), sub(":.*$", "", tv))
+  unname(funs[types])
+}
 
 
 
@@ -648,8 +676,6 @@ strip_ggplot_metadata <- canonicalize_ggplot <- function(
     #hash_fun = function(x) digest::digest(x, algo = "xxhash64")
 ) {
   stopifnot(inherits(p, "ggplot"))
-  
-  `%||%` <- function(x, y) if (is.null(x)) y else x
   
   as_label_safe <- function(x) {
     if (is.null(x)) return(NULL)
@@ -800,5 +826,44 @@ strip_ggplot_metadata <- canonicalize_ggplot <- function(
   out <- sort_list_recursive(out)
   out
 }
-      
-`%||%` <- function(x, y) if (is.null(x)) y else x
+
+#' Plot the spatial objects in a `simList`
+#'
+#' `Plot(sim)` draws every spatial object in `sim` (rasters and vectors, as `terra`, `Raster*`,
+#' `sf` or `sp` objects) with [terra::plot()], one panel per object, titled with its name.
+#' For any other object, `Plot()` passes the call on to `quickPlot::Plot()` if quickPlot is
+#' installed, otherwise to [terra::plot()], so code written for `quickPlot::Plot()` keeps
+#' working when SpaDES.core is attached after quickPlot. For more control, see [Plots()].
+#'
+#' @param x A `simList`, or any object `quickPlot::Plot()` or `terra::plot()` can draw.
+#' @param ... For a `simList`, passed to [terra::plot()]; otherwise, passed on with `x`.
+#'
+#' @return For a `simList`, invisibly, the names of the objects drawn. Otherwise, what
+#'   `quickPlot::Plot()` or `terra::plot()` returns.
+#' @export
+#' @seealso [Plots()]
+#' @examples
+#' sim <- simInit()
+#' sim$r <- terra::rast(matrix(1:100, 10))
+#' sim$v <- terra::as.polygons(terra::ext(2, 6, 2, 6))
+#' Plot(sim)
+Plot <- function(x, ...) {
+  if (!is(x, "simList")) {
+    mc <- match.call()
+    mc[[1]] <- if (requireNamespace("quickPlot", quietly = TRUE)) quote(quickPlot::Plot) else
+      quote(terra::plot)
+    return(eval(mc, parent.frame()))
+  }
+  objs <- mget(ls(envir(x)), envir = envir(x))
+  objs <- Filter(reproducible::.isSpatialAny, objs)
+  if (!length(objs)) return(invisible(character()))
+  op <- graphics::par(mfrow = grDevices::n2mfrow(length(objs)))
+  on.exit(graphics::par(op), add = TRUE)
+  for (nm in names(objs)) {
+    ob <- objs[[nm]]
+    if (!inherits(ob, c("SpatRaster", "SpatVector"))) # Raster*, sf, sp; rast() of a SpatRaster drops its values
+      ob <- if (reproducible::.isGridded(ob)) terra::rast(ob) else terra::vect(ob)
+    terra::plot(ob, main = nm, ...)
+  }
+  invisible(names(objs))
+}

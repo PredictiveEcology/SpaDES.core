@@ -22,8 +22,8 @@
 #' structured tibble of findings, optionally printed as grouped tables.
 #'
 #' This is the v2 implementation, selectable at `simInit()` time via
-#' `options(spades.codeCheckEngine = "v2")` (the default). The legacy v1
-#' checker is still available via `options(spades.codeCheckEngine = "v1")`.
+#' `options(spades.codeCheckEngine = "v2")`. The legacy v1 checker is the
+#' default; set the option to opt in to v2.
 #'
 #' @section Silencing findings:
 #' Each finding in the printed report is tagged with its **rule id** in
@@ -67,7 +67,9 @@
 #'     `param_used_other_module`.
 #'   \item **module functions** — `must_return_sim` (a `doEvent.*` must return
 #'     `sim`), `must_assign_to_sim`, `module_named_object` (`sim$<module>`
-#'     collides with the module name), `clashing_module_fn`.
+#'     collides with the module name), `clashing_module_fn`,
+#'     `fn_defined_with_equals` (note: a top-level function defined with `=`;
+#'     use `<-`).
 #'   \item **globals** — `conflicting_fn_unqualified` (a bare function name
 #'     collides with a `raster::` namesake; qualify it, e.g. `raster::scale`).
 #'   \item **unresolved** — `unresolved_accessor` (an accessor whose name could

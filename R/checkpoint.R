@@ -29,7 +29,6 @@
 #' @author Alex Chubaty
 #'
 #' @export
-#' @importFrom quickPlot .objectNames
 #' @importFrom reproducible checkPath
 #' @include environment.R
 #' @include priority.R
@@ -112,12 +111,12 @@ checkpointLoad <- function(file) {
   sim$._rng.kind <- RNGkind() # nolint
 
   tmpEnv <- new.env(parent = emptyenv())
-  assign(.objectNames("spades", "simList", "sim")[[1]]$objs, sim, envir = tmpEnv)
+  assign("sim", sim, envir = tmpEnv)
 
   if (file.exists(file[1])) {
     unlink(file)
   }
-  saveSimList(.objectNames("spades", "simList", "sim")[[1]]$objs, filename = file,
+  saveSimList("sim", filename = file,
               ## checkpoints are **local** only, so do not require archiving
               ## e.g., raster files along with the simList
               ## setting these to TRUE will actually break things because the files

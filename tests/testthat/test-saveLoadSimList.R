@@ -384,7 +384,7 @@ test_that("loadSimList restores module functions so the simList can be run", {
   expect_true(all(c("Init", "makeNLM") %in% ls(out$.mods$randomLandscapes)))
 
   ## the point of the exercise: a reloaded simList runs
-  expect_s4_class(suppressMessages(spades(out, .plotInitialTime = NA)), "simList")
+  expect_s4_class(suppressMessages(spades(out, .plots = NA)), "simList")
 })
 
 test_that("loadSimList's re-parse leaves `mod` state alone", {
@@ -429,6 +429,11 @@ test_that("loadSimList warns, rather than errors, when module source is gone", {
   sim <- suppressMessages(simWithModule(tmpdir))
   f <- file.path(tmpdir, "sim.rds")
   suppressMessages(saveSimList(sim, f))
+  ## a simList saved without its module source, as saveSimList() saved them before it kept it
+  ## (test-saveModuleSource.R: with it, the module is parsed from it)
+  saved <- readRDS(f)
+  rm("._source", envir = saved@.xData$.mods$randomLandscapes)
+  saveRDS(saved, f)
 
   ## the metadata-only use case: the module path no longer exists
   unlink(file.path(modulePath(sim), "randomLandscapes"), recursive = TRUE)
