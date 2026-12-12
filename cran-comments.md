@@ -16,15 +16,24 @@ listed in `NEWS.md`.
 | GitHub Actions | Ubuntu       | devel, release, oldrel-1, 4.3      |
 |                | Windows      | devel, release, oldrel-1, oldrel-2 |
 |                | macOS        | release                            |
-| win-builder    | Windows      | devel, oldrelease                  |
+| win-builder    | Windows      | devel (2026-12-10 r91053), 4.5.3   |
 
 ## R CMD check results
 
-0 errors | 0 warnings | 0 notes locally and on win-builder R-devel.
+0 errors | 0 warnings | 1 note
 
-win-builder R-oldrelease gave one NOTE: six Stack Overflow links in the help
-pages returned "Status: 403 Forbidden". The links work in a browser; Stack
-Overflow refuses automated requests.
+Ubuntu 24.04 with R 4.6.1 (`R CMD check --as-cran`) and win-builder R-devel
+(2026-12-10 r91053) gave no notes. The note came from win-builder
+R-oldrelease (R 4.5.3), under "checking CRAN incoming feasibility":
+
+    Found the following (possibly) invalid URLs:
+      URL: https://stackoverflow.com/a/24569739/3890027
+        From: man/tryCatch.Rd
+        Status: 403
+        Message: Forbidden
+
+and the same for five more stackoverflow.com links. The links work in a
+browser; Stack Overflow refuses automated requests.
 
 ## Reverse dependencies
 

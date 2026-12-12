@@ -12,7 +12,7 @@ Description: Provides the core framework for a discrete event system to
 URL:
     https://spades-core.predictiveecology.org/,
     https://github.com/PredictiveEcology/SpaDES.core
-Date: 2026-12-11
+Date: 2026-12-12
 Version: 3.3.0
 Authors@R: c(
     person("Alex M", "Chubaty", , "achubaty@for-cast.ca", role = c("aut"),
@@ -80,18 +80,12 @@ Suggests:
     RSQLite,
     rstudioapi,
     sp,
-    SpaDES.docs (>= 0.6.6),
     SpaDES.tools (>= 2.1.1),
     systemfonts,
     tcltk,
     testthat (>= 1.0.2),
     textshaping,
     withr
-Remotes:
-    PredictiveEcology/Require@development,
-    PredictiveEcology/reproducible@development,
-    PredictiveEcology/SpaDES.docs@development,
-    PredictiveEcology/SpaDES.tools@development
 Encoding: UTF-8
 Language: en-CA
 License: GPL-3
