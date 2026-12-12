@@ -16,10 +16,15 @@ listed in `NEWS.md`.
 | GitHub Actions | Ubuntu       | devel, release, oldrel-1, 4.3      |
 |                | Windows      | devel, release, oldrel-1, oldrel-2 |
 |                | macOS        | release                            |
+| win-builder    | Windows      | devel, oldrelease                  |
 
 ## R CMD check results
 
-0 errors | 0 warnings | 0 notes
+0 errors | 0 warnings | 0 notes locally and on win-builder R-devel.
+
+win-builder R-oldrelease gave one NOTE: six Stack Overflow links in the help
+pages returned "Status: 403 Forbidden". The links work in a browser; Stack
+Overflow refuses automated requests.
 
 ## Reverse dependencies
 
