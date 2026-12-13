@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 test_that("Plots function 1", {
   skip_on_cran()
   skip_if_not_installed("ggplot2")
