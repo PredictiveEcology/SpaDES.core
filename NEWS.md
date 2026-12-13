@@ -1,5 +1,9 @@
 # SpaDES.core (development version)
 
+## New features
+
+* A user can give a module a different `sourceURL` without editing it, with the new `sourceURL()`: `simInit(objects = list(ecoregionLayer = sourceURL("https://...")))` replaces the `sourceURL` in the `expectsInput()` of every module that expects `ecoregionLayer`, so `extractURL()` returns it (#239). Such an element is not put in the `simList` as an object; a name no module expects gives a warning. A changed URL is in the cache key, so a cached `.inputObjects` re-runs. `extractURL()` now reads the parsed metadata instead of re-reading the module file.
+
 ## Bug fixes
 
 * `setPaths(scratchPath = X)` (and so `simInit(paths = list(scratchPath = X))`) now puts the default `terraPath` and `rasterPath` under `X`. They were built from the scratch path in place before the call, so terra kept writing its temporary files to the old location (by default `tempdir()/SpaDES/scratch/terra`) and `X/terra` stayed empty. An explicit `terraPath` or `rasterPath` is used as given.
@@ -14,8 +18,6 @@
 * `quickPlot` is no longer a dependency (only in Suggests, for a test). `library(SpaDES.core)` no longer attaches it, so a module or script that calls `Plot()` or `clearPlot()` must list `quickPlot` in its `reqdPkgs` or load it itself. For now, `simInit()` does this for a module that uses quickPlot (calls `Plot()`, `clearPlot()`, `setColors<-` and others, or anything as `quickPlot::`) without listing it: it adds `quickPlot` to that module's `reqdPkgs` and warns once per module per session. This will be removed in a future version. The `.parseElems()` method for `simList` is removed. A new, simple `Plot()` draws every spatial object in a `simList` with `terra::plot()`; for any other object it passes the call to `quickPlot::Plot()` (if installed) or `terra::plot()`. `Plots(usePlot = TRUE)` and `options(spades.PlotsUsePlot = TRUE)` are deprecated and ignored, with a warning; `Plots()` draws spatial objects with `terra::plot()`. `moduleDiagram()` and `moduleGraph()` draw with `plot()` (`title` becomes `main`). `getMapPath()` now copies sample maps shipped with SpaDES.core.
 
 ## New features
-
-* A user can give a module a different `sourceURL` without editing it, with the new `sourceURL()`: `simInit(objects = list(ecoregionLayer = sourceURL("https://...")))` replaces the `sourceURL` in the `expectsInput()` of every module that expects `ecoregionLayer`, so `extractURL()` returns it (#239). Such an element is not put in the `simList` as an object; a name no module expects gives a warning. A changed URL is in the cache key, so a cached `.inputObjects` re-runs. `extractURL()` now reads the parsed metadata instead of re-reading the module file.
 
 * New `studyAreasDefined()`, `rasterToMatchDefined()` and `objectsDefined(x, pattern)`: for a `simList` or a `setupProject()` result, a table (or, with `file`, a `.md` report) of every module's `studyArea*` / `rasterToMatch*` objects, as declared in its metadata and as assigned in its `.inputObjects`, with the conditions and the code.
 
