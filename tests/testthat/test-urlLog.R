@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 ## Per-run download ledger: envir(sim)$._urlLog (R/urlLog.R) must be readable via
 ## urlLog(), and must persist with the run -- saveSimList/loadSimList, Copy, and a
 ## Cache restore -- while never entering a cache key.

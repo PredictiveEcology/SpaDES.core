@@ -540,6 +540,9 @@ P.simList <- function(sim, param, module) {
           fn <- try(get(fn, envir = sys.frames()[whereInSC - 1][[1]]), silent = TRUE)
           if (!is(fn, "try-error")) {
             modulePath <- getSrcFilename(fn, full.names = TRUE)
+            ## a source file that no longer exists cannot be a module's file: a package installed
+            ## with source references points at its install-time temporary folder
+            modulePath <- modulePath[file.exists(modulePath)]
             if (length(modulePath) > 0) {
               module1 <- lapply(modFilePaths, function(x) grep(pattern = x, checkPath(modulePath)))
               if (length(module1[[1]]) > 0)  break
@@ -1065,7 +1068,7 @@ setReplaceMethod("progressType",
 #' i.e., objects  identified in the `inputObjects` element of `defineModule`.
 #' This is useful if there is something required before simulation to produce the module
 #' object dependencies, including such things as downloading default datasets, e.g.,
-#' `downloadData('LCC2005', modulePath(sim))`.
+#' `reproducible::prepInputs(url = ..., destinationPath = inputPath(sim))`.
 #' Nothing should be created here that does not create an named object in `inputObjects`.
 #' Any other initiation procedures should be put in the "init" `eventType` of the `doEvent` function.
 #' Note: the module developer can use `sim$.userSuppliedObjNames` inside the function to

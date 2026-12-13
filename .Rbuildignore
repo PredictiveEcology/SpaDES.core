@@ -21,3 +21,4 @@ timings.rds
 ^\.vscode$
 ^\.claude$
 ^TODO.*\.md$
+^CITATION\.cff$

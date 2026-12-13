@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 # Regression tests for the `.inputObjects` phase of simInit().
 #
 # As of SpaDES.core 3.1.2.9004, simInit() no longer runs `.inputObjects` in a bespoke
@@ -190,4 +192,27 @@ test_that("simInit(objects=) loads ALL user objects when allowInitDuringSimInit 
   s2 <- suppressMessages(simInit(objects = list(a = 1, b = "x")))
   expect_identical(s2[["a"]], 1)
   expect_identical(s2[["b"]], "x")
+})
+
+test_that("an input that comes only through `inputs` does not break .inputObjects", {
+  testInit(smcc = FALSE, opts = list(reproducible.useMemoise = FALSE))
+  withr::local_options(reproducible.cachePath = tmpCache)
+
+  ## `x` comes through `inputs`, not `objects`; "dummy" is unprovided, so .inputObjects runs.
+  ##   simInit() used to subset `objects` by every user-supplied name, including `x`, which
+  ##   gave an unnamed NULL element and the error "argument 1 is not a vector".
+  mkMod(tmpdir, "modInputs", inObj = c("x", "dummy"), dotIO = 'sim$ranIO <- TRUE')
+  f <- file.path(tmpdir, "x.rds")
+  saveRDS(42L, f)
+  inp <- data.frame(objectName = "x", file = f, fun = "readRDS", package = "base")
+  ## `objects` left out, empty, or holding something else
+  for (objs in list(NULL, list(), list(y = 1))) {
+    args <- list(modules = "modInputs", paths = list(modulePath = tmpdir), inputs = inp,
+                 times = list(start = 0, end = 1))
+    if (!is.null(objs)) args$objects <- objs
+    sim <- do.call(simInit, args)
+    expect_true(isTRUE(sim$ranIO))
+    expect_equal(sim$x, 42L)
+    expect_false("NA" %in% ls(sim))   # no object named "NA" from a name missing in `objects`
+  }
 })

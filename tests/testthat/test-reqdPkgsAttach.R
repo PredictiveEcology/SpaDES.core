@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 ## `spades.reqdPkgsAttach = FALSE`: a module's reqdPkgs are visible to that module's code, as a
 ## package's @imports are, but are not attached to the search path (R/module-imports.R).
 

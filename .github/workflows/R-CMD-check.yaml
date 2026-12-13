@@ -9,14 +9,14 @@ name: R-CMD-check
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   R-CMD-check:
     uses: PredictiveEcology/actions/.github/workflows/R-CMD-check.yaml@main
     secrets: inherit
     with:
-      # Extra legs SpaDES.core tested pre-migration, on top of the reusable base
-      # (release + oldrel-1 + ubuntu nosuggests): windows nosuggests, and
-      # windows/ubuntu oldrel-2. Vignette compaction is the reusable default.
-      extra-config: '[{"config":{"os":"windows-latest","nosuggests":true,"r":"release"}},{"config":{"os":"windows-latest","nosuggests":false,"r":"oldrel-2"}},{"config":{"os":"ubuntu-latest","nosuggests":false,"r":"oldrel-2"}}]'
+      # Extra legs on top of the reusable base (release + oldrel-1 + ubuntu nosuggests):
+      # windows nosuggests, windows oldrel-2, and ubuntu R 4.3, the R floor in DESCRIPTION
+      # (keep the two in step). Vignette compaction is the reusable default.
+      extra-config: '[{"config":{"os":"windows-latest","nosuggests":true,"r":"release"}},{"config":{"os":"windows-latest","nosuggests":false,"r":"oldrel-2"}},{"config":{"os":"ubuntu-latest","nosuggests":false,"r":"4.3"}}]'

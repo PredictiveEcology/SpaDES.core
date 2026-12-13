@@ -280,7 +280,7 @@ utils::globalVariables(c(".", "Package", "hasVersionSpec"))
 #' outSim <- spades(mySim)
 #'
 #' # A little more complicated with inputs and outputs
-#' mapPath <- system.file("maps", package = "quickPlot")
+#' mapPath <- getMapPath(tempdir())
 #' mySim <- simInit(
 #'   times = list(start = 0.0, end = 2.0, timeunit = "year"),
 #'   params = list(
@@ -1770,7 +1770,8 @@ simInitAndSpades <- function(times, params, modules, objects, paths, inputs, out
 
         # If the init events have gone already, then the "objects" shouldn't override
         #   the outputs of those modules
-        objectsToUse <- objects[inputObjectsThisModule[allObjsProvided]]
+        ## only those in `objects`: a supplied name may have come through `inputs` instead
+        objectsToUse <- objects[intersect(inputObjectsThisModule[allObjsProvided], names(objects))]
         if (isTRUE(getOption("spades.allowInitDuringSimInit") &&
                    getOption("spades.dotInputObjects", TRUE))) {
           objectsToUse <- objectsToUseUpdatesFromPrevInits(sim, objectsToUse)

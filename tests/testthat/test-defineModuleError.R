@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 test_that("an error in a defineModule parameter default names the module and the real message", {
   tmp <- withr::local_tempdir()
   newModule("badDefault", tmp, open = FALSE)

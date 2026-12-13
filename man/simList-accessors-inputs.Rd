@@ -109,7 +109,7 @@ Any code placed inside a function called \code{.inputObjects} will be run during
 i.e., objects  identified in the \code{inputObjects} element of \code{defineModule}.
 This is useful if there is something required before simulation to produce the module
 object dependencies, including such things as downloading default datasets, e.g.,
-\code{downloadData('LCC2005', modulePath(sim))}.
+\code{reproducible::prepInputs(url = ..., destinationPath = inputPath(sim))}.
 Nothing should be created here that does not create an named object in \code{inputObjects}.
 Any other initiation procedures should be put in the "init" \code{eventType} of the \code{doEvent} function.
 Note: the module developer can use \code{sim$.userSuppliedObjNames} inside the function to

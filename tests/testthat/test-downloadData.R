@@ -1,5 +1,13 @@
+test_that("downloadData is deprecated, with one warning per call (#315)", {
+  testInit()
+  modPath <- getSampleModules(tmpdir)
+  w <- capture_warnings(downloadData("caribouMovement", path = modPath, quiet = TRUE))
+  expect_length(grep("downloadData\\(\\) is deprecated", w), 1)
+})
+
 test_that("downloadData downloads and unzips module data", {
   skip_on_cran()
+  downloadData <- function(...) suppressWarnings(SpaDES.core::downloadData(...), classes = "deprecatedWarning")
 
   opts <- list(reproducible.inputPaths = NULL)
   noisyOutput <- capture.output(

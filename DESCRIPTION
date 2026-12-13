@@ -12,8 +12,8 @@ Description: Provides the core framework for a discrete event system to
 URL:
     https://spades-core.predictiveecology.org/,
     https://github.com/PredictiveEcology/SpaDES.core
-Date: 2026-11-16
-Version: 3.2.1.9083
+Date: 2026-12-11
+Version: 3.3.0.9000
 Authors@R: c(
     person("Alex M", "Chubaty", , "achubaty@for-cast.ca", role = c("aut"),
            comment = c(ORCID = "0000-0001-7146-8135")),
@@ -27,9 +27,8 @@ Authors@R: c(
                  "as represented by the Minister of Natural Resources Canada"), role = "cph")
   )
 Depends:
-    R (>= 4.4),
-    quickPlot (>= 1.0.2),
-    reproducible (>= 3.2.1.9062)
+    R (>= 4.3),
+    reproducible (>= 3.3.0)
 Imports:
     cli,
     codetools,
@@ -39,7 +38,7 @@ Imports:
     lobstr,
     methods,
     qs2,
-    Require (>= 2.0.0),
+    Require (>= 2.2.0),
     rlang,
     stats,
     terra (>= 1.7-46),
@@ -72,6 +71,7 @@ Suggests:
     magrittr,
     pkgload,
     png,
+    quickPlot,
     RColorBrewer (>= 1.1-2),
     ragg,
     raster (>= 2.5-8),
@@ -82,6 +82,7 @@ Suggests:
     rstudioapi,
     sf,
     sp,
+    SpaDES.docs (>= 0.6.6),
     SpaDES.tools (>= 2.1.1),
     systemfonts,
     tcltk,
@@ -91,6 +92,7 @@ Suggests:
 Remotes:
     PredictiveEcology/Require@development,
     PredictiveEcology/reproducible@development,
+    PredictiveEcology/SpaDES.docs@development,
     PredictiveEcology/SpaDES.tools@development
 Encoding: UTF-8
 Language: en-CA
@@ -154,7 +156,6 @@ Collate:
     'options.R'
     'paths.R'
     'plotting-diagrams.R'
-    'plotting.R'
     'progress.R'
     'project-template.R'
     'reexports.R'
