@@ -260,25 +260,25 @@ still have the paths the run used – above all <code>outputPath(sim)</code>.</p
 <span class="r-in"><span>               paths <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>outputPath <span class="op">=</span> <span class="va">outPath</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Setting:</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   options(</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.outputPath = '/tmp/RtmpBWfev9/myProject/outputs'</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.outputPath = '/tmp/Rtmpt7yhdp/myProject/outputs'</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   )</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Paths set to:</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   options(</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>     rasterTmpDir = '/tmp/RtmpBWfev9/SpaDES/scratch/raster'</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>     reproducible.cachePath = '/tmp/RtmpBWfev9/myProject/cache'</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.inputPath = '/tmp/RtmpBWfev9/myProject/inputs'</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.outputPath = '/tmp/RtmpBWfev9/myProject/outputs'</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.modulePath = '/tmp/RtmpBWfev9/myProject/modules'</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.scratchPath = '/tmp/RtmpBWfev9/SpaDES/scratch'</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>     rasterTmpDir = '/tmp/Rtmpt7yhdp/SpaDES/scratch/raster'</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>     reproducible.cachePath = '/tmp/Rtmpt7yhdp/myProject/cache'</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.inputPath = '/tmp/Rtmpt7yhdp/myProject/inputs'</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.outputPath = '/tmp/Rtmpt7yhdp/myProject/outputs'</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.modulePath = '/tmp/Rtmpt7yhdp/myProject/modules'</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>     spades.scratchPath = '/tmp/Rtmpt7yhdp/SpaDES/scratch'</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   )</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   terra::terraOptions(tempdir = '/tmp/RtmpBWfev9/SpaDES/scratch/terra')</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Dec12 17:38:45 simInit Using setDTthreads(1). To change: 'options(spades.DTthreads = X)'.</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Elapsed time for simInit: 0.02476454 secs</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   terra::terraOptions(tempdir = '/tmp/Rtmpt7yhdp/SpaDES/scratch/terra')</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Dec13 19:23:24 simInit Using setDTthreads(1). To change: 'options(spades.DTthreads = X)'.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Elapsed time for simInit: 0.02302742 secs</span>
 <span class="r-in"><span><span class="va">sim</span><span class="op">$</span><span class="va">anObject</span> <span class="op">&lt;-</span> <span class="fl">1</span><span class="op">:</span><span class="fl">10</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu">saveSimList</span><span class="op">(</span><span class="va">sim</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">projectPath</span>, <span class="st">"portable.rds"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>            projectPath <span class="op">=</span> <span class="va">projectPath</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Saving simList object to file '/tmp/RtmpBWfev9/myProject/portable.rds'.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Saving simList object to file '/tmp/Rtmpt7yhdp/myProject/portable.rds'.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>     ... saved!</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co">## unpack it anywhere -- pass the new location as projectPath</span></span></span>
@@ -292,13 +292,13 @@ still have the paths the run used – above all <code>outputPath(sim)</code>.</p
 <span class="r-in"><span><span class="co">## they are, and the reloaded simList tells you where to find them</span></span></span>
 <span class="r-in"><span><span class="fu">saveSimList</span><span class="op">(</span><span class="va">sim</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">projectPath</span>, <span class="st">"inPlace.rds"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>            projectPath <span class="op">=</span> <span class="va">projectPath</span>, files <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Saving simList object to file '/tmp/RtmpBWfev9/myProject/inPlace.rds'.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Saving simList object to file '/tmp/Rtmpt7yhdp/myProject/inPlace.rds'.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>     ... saved!</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">sim3</span> <span class="op">&lt;-</span> <span class="fu"><a href="loadSimList.html">loadSimList</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">projectPath</span>, <span class="st">"inPlace.rds"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>                    projectPath <span class="op">=</span> <span class="va">projectPath</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="simList-accessors-paths.html">outputPath</a></span><span class="op">(</span><span class="va">sim3</span><span class="op">)</span>   <span class="co"># where the run wrote its outputs</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "/tmp/RtmpBWfev9/myProject/outputs"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "/tmp/Rtmpt7yhdp/myProject/outputs"</span>
 <span class="r-in"><span><span class="fu"><a href="simList-accessors-outputs.html">outputs</a></span><span class="op">(</span><span class="va">sim3</span><span class="op">)</span>      <span class="co"># the manifest of what it wrote</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] file       fun        package    objectName saveTime   saved      arguments </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;0 rows&gt; (or 0-length row.names)</span>
