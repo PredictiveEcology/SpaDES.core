@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 ## Round-trip tests for the lazy saveSimList / loadSimList path: one sidecar
 ## file per object under `<filename sans ext>_lazy/`, restored as promises.
 ## A minimal `new("simList")` keeps the test fast and isolates the
