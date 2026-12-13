@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 ## Caching a whole simInit(), spades() or simInitAndSpades() with `cache =` (or `.useCache =`):
 ## the key includes the modules' code, so editing a module reruns it. See R/cacheWholeRun.R.
 

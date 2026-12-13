@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 ## A parent's `childModules` may list GitHub specs -- "owner/repo@branch",
 ## "owner/repo", "name@branch" -- as well as plain names. Everywhere SpaDES.core
 ## uses a child it needs the module NAME (the repository name), so a spec must

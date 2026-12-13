@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 # Regression tests for the `.inputObjects` phase of simInit().
 #
 # As of SpaDES.core 3.1.2.9004, simInit() no longer runs `.inputObjects` in a bespoke

@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 ## Tests for the v2 module code-checking engine.
 ##
 ## These tests run codeCheckModule() against fixture modules under

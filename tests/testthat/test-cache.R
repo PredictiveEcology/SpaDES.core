@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 test_that("test event-level cache & memory leaks", {
   skip_on_cran()
 
