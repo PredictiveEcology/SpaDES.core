@@ -1,3 +1,10 @@
+## Resubmission
+
+The first submission of 3.3.0 gave "Overall checktime 12 min > 10 min" on
+Windows R-devel. The slowest test files now skip on CRAN; they still run on
+GitHub Actions. On win-builder R-devel (2026-12-12 r91071) the check time is
+now 477s, with tests 60s (was 292s).
+
 ## Why this update
 
 This is a feature release. SpaDES.core no longer depends on quickPlot, and it
@@ -17,13 +24,15 @@ listed in `NEWS.md`.
 |                | Windows      | devel, release, oldrel-1, oldrel-2 |
 |                | macOS        | release                            |
 | win-builder    | Windows      | devel (2026-12-10 r91053), 4.5.3   |
+| R-hub          | Windows      | devel (2026-12-11 r91059)          |
+|                | macOS arm64  | devel (2026-12-11 r91059)          |
 
 ## R CMD check results
 
 0 errors | 0 warnings | 1 note
 
-Ubuntu 24.04 with R 4.6.1 (`R CMD check --as-cran`) and win-builder R-devel
-(2026-12-10 r91053) gave no notes. The note came from win-builder
+Ubuntu 24.04 with R 4.6.1 (`R CMD check --as-cran`), win-builder R-devel
+(2026-12-10 r91053) and R-hub gave no notes. The note came from win-builder
 R-oldrelease (R 4.5.3), under "checking CRAN incoming feasibility":
 
     Found the following (possibly) invalid URLs:
