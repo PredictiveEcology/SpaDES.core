@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 ## A parent module declares no parameters, inputs or outputs of its own, so
 ## querying one used to hand back empty tables. It now reports its children's,
 ## as one named entry per child -- nothing is merged, because children need not
