@@ -1,5 +1,9 @@
 # SpaDES.core (development version)
 
+## New features
+
+* A user can give a module a different `sourceURL` without editing it, with the new `sourceURL()`: `simInit(objects = list(ecoregionLayer = sourceURL("https://...")))` replaces the `sourceURL` in the `expectsInput()` of every module that expects `ecoregionLayer`, so `extractURL()` returns it (#239). Such an element is not put in the `simList` as an object; a name no module expects gives a warning. A changed URL is in the cache key, so a cached `.inputObjects` re-runs. `extractURL()` now reads the parsed metadata instead of re-reading the module file.
+
 ## Bug fixes
 
 * `setPaths(scratchPath = X)` (and so `simInit(paths = list(scratchPath = X))`) now puts the default `terraPath` and `rasterPath` under `X`. They were built from the scratch path in place before the call, so terra kept writing its temporary files to the old location (by default `tempdir()/SpaDES/scratch/terra`) and `X/terra` stayed empty. An explicit `terraPath` or `rasterPath` is used as given.
