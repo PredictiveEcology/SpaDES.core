@@ -153,8 +153,8 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
 }
 
 .studyAreaUnknownText <- function(unknown)
-  paste0("module(s) ", paste(unknown, collapse = ", "), " do not declare a valid .studyAreaExpectsBuffer, ",
-         "so the buffer they need is unknown")
+  paste0("the buffer needed by module(s) ", paste(unknown, collapse = ", "), " is unknown ",
+         "(.studyAreaExpectsBuffer is NA, not declared, or not one number >= 0)")
 
 ## An unset `spatialExtent`: the default `terra::ext(rep(0, 4))`, NULL, NA, or an empty list
 ## (what moduleMetadata() gives for a module that leaves `spatialExtent` out)

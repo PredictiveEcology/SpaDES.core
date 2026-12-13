@@ -79,7 +79,7 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
 
   ## children of the parent; one declares nothing: unknown, not 0
   expect_message(sa <- studyAreaFromReporting(sar, "grp", path = modPath),
-                 "5,000 m buffer.*vegMod.*dataMod do not declare.*unknown")
+                 "5,000 m buffer.*vegMod.*dataMod is unknown")
   expect_identical(attr(sa, "buffer"), 5000)
   b <- studyAreaBuffer("grp", path = modPath)
   expect_identical(attr(b, "unknown"), "dataMod")
@@ -330,14 +330,14 @@ test_that("simInit: a module that creates studyArea, or declares no buffer", {
   ## a module that declares nothing: built with the largest declared buffer, and named
   expect_message(sim <- simInit(modules = c("fireMod", "oldMod"), paths = list(modulePath = modPath),
                                 objects = list(studyAreaReporting = sar)),
-                 "20,000 m buffer.*fireMod.*oldMod do not declare")
+                 "20,000 m buffer.*fireMod.*oldMod is unknown")
   expect_identical(attr(sim$studyArea, "buffer"), 20000)
 
   ## nothing known above 0: still says it built studyArea, and names the unknown module
   writeSAModule(modPath, "zeroMod", 0)
   expect_message(sim <- simInit(modules = c("zeroMod", "oldMod"), paths = list(modulePath = modPath),
                                 objects = list(studyAreaReporting = sar)),
-                 "plus a 0 m buffer \\(no module declares a buffer above 0\\).*oldMod do not declare")
+                 "plus a 0 m buffer \\(no module declares a buffer above 0\\).*oldMod is unknown")
   expect_identical(attr(sim$studyArea, "buffer"), 0)
 
   ## no module declares a buffer (an existing project): nothing built, nothing said
@@ -349,7 +349,7 @@ test_that("simInit: a module that creates studyArea, or declares no buffer", {
   ## studyArea only, with a module of unknown buffer: "at least"
   expect_message(simInit(modules = c("fireMod", "oldMod"), paths = list(modulePath = modPath),
                          objects = list(studyArea = sar)),
-                 "at least 20,000 m.*oldMod do not declare")
+                 "at least 20,000 m.*oldMod is unknown")
 })
 
 test_that("simInit keeps a studyArea that comes through inputs or alreadyRun", {
