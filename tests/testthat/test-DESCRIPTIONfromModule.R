@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 ## DESCRIPTIONfromModule() translates SpaDES module metadata into a DESCRIPTION,
 ## so tooling that only understands packages -- R CMD check, pak, renv, the
 ## r-lib/actions CI steps -- can resolve a module's dependencies.

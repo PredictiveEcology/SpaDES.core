@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 test_that("eventDiagram(module =, path =) writes a PNG at the text width and under a page tall", {
   testInit(c(efPkgs, "ggplot2", "ragg", "systemfonts", "textshaping", "png"))
   f <- file.path(tmpdir, "flow.png")
