@@ -1,3 +1,10 @@
+## Resubmission
+
+The first submission of 3.3.0 gave "Overall checktime 12 min > 10 min" on
+Windows R-devel. The slowest test files now skip on CRAN; they still run on
+GitHub Actions. On win-builder R-devel (2026-12-12 r91071) the check time is
+now 477s, with tests 60s (was 292s).
+
 ## Why this update
 
 This is a feature release. SpaDES.core no longer depends on quickPlot, and it
