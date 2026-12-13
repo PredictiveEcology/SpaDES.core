@@ -23,7 +23,8 @@ spPaths <- c(corePaths, tmpPaths)
 #'
 #' @param rasterPath  The default local directory in which to save transient raster files.
 #'                    If not specified, defaults to
-#'                    `file.path(getOption("spades.scratchPath"), "raster")`.
+#'                    `file.path(scratchPath, "raster")`, i.e., under the `scratchPath`
+#'                    given in the same call, else `getOption("spades.scratchPath")`.
 #'                    *Important note:* this location may not be cleaned up automatically,
 #'                    so be sure to monitor this directory and remove unnecessary temp files
 #'                    that may contribute to excessive disk usage.
@@ -37,7 +38,8 @@ spPaths <- c(corePaths, tmpPaths)
 #'
 #' @param terraPath  The default local directory in which to save transient `terra` files.
 #'                   If not specified, defaults to
-#'                   `file.path(getOption("spades.scratchPath"), "terra")`.
+#'                   `file.path(scratchPath, "terra")`, i.e., under the `scratchPath`
+#'                   given in the same call, else `getOption("spades.scratchPath")`.
 #'                   *Important note:* this location may not be cleaned up automatically,
 #'                   so be sure to monitor this directory and remove unnecessary temp files
 #'                   that may contribute to excessive disk usage.
@@ -149,17 +151,19 @@ setPaths <- function(cachePath, inputPath, modulePath, outputPath, rasterPath, s
     outputPath <- getOption("spades.outputPath") # nolint
     defaults$OP <- TRUE
   }
-  if (missing(rasterPath)) {
-    ## TODO: deprecate
-    rasterPath <- file.path(getOption("spades.scratchPath"), "raster") # nolint
-    defaults$RP <- TRUE
-  }
+  ## scratchPath first: the rasterPath and terraPath defaults live under the NEW scratchPath,
+  ## not the one currently in the option
   if (missing(scratchPath)) {
     scratchPath <- getOption("spades.scratchPath") # nolint
     defaults$SP <- TRUE
   }
+  if (missing(rasterPath)) {
+    ## TODO: deprecate
+    rasterPath <- file.path(scratchPath, "raster") # nolint
+    defaults$RP <- TRUE
+  }
   if (missing(terraPath)) {
-    terraPath <- file.path(getOption("spades.scratchPath"), "terra") # nolint
+    terraPath <- file.path(scratchPath, "terra") # nolint
     defaults$TP <- TRUE
   }
 
