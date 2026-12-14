@@ -8,6 +8,8 @@
 
 ## Bug fixes
 
+* The example of `studyAreaFromReporting()` and `studyAreaBuffer()` needed modules `scfm` and `Biomass_core` in `./modules`, so `R CMD check` failed with "Module scfm is not in modules". It now makes two modules with `newModule()` in `tempdir()`.
+
 * `setPaths(scratchPath = X)` (and so `simInit(paths = list(scratchPath = X))`) now puts the default `terraPath` and `rasterPath` under `X`. They were built from the scratch path in place before the call, so terra kept writing its temporary files to the old location (by default `tempdir()/SpaDES/scratch/terra`) and `X/terra` stayed empty. An explicit `terraPath` or `rasterPath` is used as given.
 
 # SpaDES.core 3.3.0
