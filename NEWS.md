@@ -1,13 +1,20 @@
 # SpaDES.core (development version)
 
-## Dependency changes
-
-* SpaDES.core now needs R >= 4.4 (was 4.3), the oldest R version its checks run on (#511).
-* `Require` now needs to be at least version 2.0.0 (was 1.0.1).
-
 ## New features
 
 * New `studyAreaFromReporting()` and `studyAreaBuffer()`, and `simInit()` support for `objects$studyAreaReporting`: `studyArea` is the area results are wanted for, buffered by the largest `.studyAreaExpectsBuffer` (metres) the modules declare and clipped to their `spatialExtent`, which may now be country codes (`"CAN"`). `spatialExtent` is a hard limit, where a module's code and science are valid whatever data it is given, not the extent of its default data. Each module sets its `.studyAreaExpectsBuffer`; a user may change it like any parameter, and `studyAreaFromReporting(params = )` and `studyAreaBuffer(params = )` take the user's values as `simInit()` does. `simInit()` builds `studyArea` only when nothing supplies it (`objects`, `inputs`, `alreadyRun` or a module that creates it) and at least one module declares a buffer; it uses the largest declared one and names the modules that declare none, or a value that is not one number >= 0 such as `NA` or `-Inf` (their buffer is unknown, not 0). `studyArea` is always one dissolved feature. Country outlines come from `geodata::world()` at its coarsest resolution (one 0.7 MB download for every country, kept once per user), so the clip takes well under a second; if the outline cannot be had (offline with nothing on disk, or no `geodata`), building `studyArea` is an error, and the coverage check uses the unclipped buffer with a message. `simInit()` always says when it builds `studyArea`, including with a 0 m buffer. With `studyArea` alone, `simInit()` says what buffer it must already have. `options(spades.studyAreaFromReporting = FALSE)` turns the automatic creation off; `options(spades.verboseStudyArea = 0)` (default 1, independent of `reproducible.verbose`) turns the study-area messages, warnings and coverage check off (#550).
+
+# SpaDES.core 3.3.0
+
+## Dependency changes
+
+* `reproducible` now needs to be at least version 3.3.0.
+* SpaDES.core needs R >= 4.3, as before; a check on R 4.3 now runs on every change. The code used base R's `%||%`, which only exists from R 4.4, so the code checks, event flow and `Plots()` failed on R 4.3 with "could not find function \"%||%\"" (the released version too). It now imports `%||%` from rlang, which is the same function.
+* `Require` now needs to be at least version 2.2.0 (was 1.0.1). Older versions fail with "object 'pkgDT' not found" when `simInit()` has no packages to load beyond SpaDES.core.
+* `quickPlot` is no longer a dependency (only in Suggests, for a test). `library(SpaDES.core)` no longer attaches it, so a module or script that calls `Plot()` or `clearPlot()` must list `quickPlot` in its `reqdPkgs` or load it itself. For now, `simInit()` does this for a module that uses quickPlot (calls `Plot()`, `clearPlot()`, `setColors<-` and others, or anything as `quickPlot::`) without listing it: it adds `quickPlot` to that module's `reqdPkgs` and warns once per module per session. This will be removed in a future version. The `.parseElems()` method for `simList` is removed. A new, simple `Plot()` draws every spatial object in a `simList` with `terra::plot()`; for any other object it passes the call to `quickPlot::Plot()` (if installed) or `terra::plot()`. `Plots(usePlot = TRUE)` and `options(spades.PlotsUsePlot = TRUE)` are deprecated and ignored, with a warning; `Plots()` draws spatial objects with `terra::plot()`. `moduleDiagram()` and `moduleGraph()` draw with `plot()` (`title` becomes `main`). `getMapPath()` now copies sample maps shipped with SpaDES.core.
+
+## New features
+
 * New `studyAreasDefined()`, `rasterToMatchDefined()` and `objectsDefined(x, pattern)`: for a `simList` or a `setupProject()` result, a table (or, with `file`, a `.md` report) of every module's `studyArea*` / `rasterToMatch*` objects, as declared in its metadata and as assigned in its `.inputObjects`, with the conditions and the code.
 
 * `dirnamesFromSet()` names its result by replicate id, so `as.integer(names(x))` gives the replicate numbers (`"rep01"` is named `"1"`), instead of each caller parsing them from the folder names. The values are unchanged; a test comparing them with `expect_identical()` needs `unname()`.
@@ -189,6 +196,8 @@
 
 ## Enhancements
 
+* A new module's `.Rmd` (from `newModule()`) draws its inputs, parameters, required-packages and outputs tables with `SpaDES.docs::moduleTable()` (SpaDES.docs 0.6.6 or later, now in Suggests). In a PDF they continue across pages with their header repeated; a float shrunk with `scale_down` was cut off at the bottom of the page or, when long enough, stopped LaTeX.
+
 * `Plots()` saves `"png"`, `"jpeg"` and `"tiff"` figures with `ragg::agg_png()`, `ragg::agg_jpeg()` and `ragg::agg_tiff()` when ragg is installed: directly for a base-graphics figure, and as the `device` of `ggplot2::ggsave()` for a ggplot unless `ggsaveArgs` names one. ragg is faster than the cairo and Xlib devices that `png()` uses, and `ggsave()` already chose it for these types. `outputs(sim)` records the device that wrote a base-graphics figure (`package = "ragg"`, `fun = "agg_png"`). `deviceArgs` and `ggsaveArgs` written for `png()` still work: `type` and `antialias` are dropped, and any other argument a ragg device does not take is dropped with a warning. Without ragg (a Suggests), the figures are saved as before. `test-Plots.R`.
 
 * `newModule()` defines `doEvent.<module>` with `<-`; it wrote `=`. The module code checks (`options(spades.moduleCodeChecks = TRUE)`) note a top-level function defined with `=`, e.g. "doEvent.m (line 40) is defined with `=`; use `<-`"; in the v2 engine this is the rule `fn_defined_with_equals`. `test-simulation.R`, `test-codecheck.R`, `test-module-template.R`.
@@ -210,11 +219,16 @@
 
 ## Minor improvements
 
+* `citation("SpaDES.core")` now gives the PERFICT paper (McIntire et al. 2022, Ecology Letters)
+  and the package itself (#487).
+
 * A cacheChaining jump's message now lists the events it skipped, numbered in the order they
   would have run, each with its cache ID (`.chainJumpPrepare()`), so a reader can see what
   was recovered instead of just the count.
 
 ## Changes
+
+* `copyModule()` now makes a working copy under the new name (#194). It copies every file in the module except `.git` (before, only the top folder, `data/` and `tests/`, so a module's `R/` folder was left behind), renames files that contain the module's name, and replaces the name inside the module's `.R`, `.Rmd`, `.qmd`, `.md`, `.bib` and `.yaml` files (before, `defineModule()`'s `name`, `doEvent.<name>` and the rest still named the original). It no longer copies the module's data, only `data/CHECKSUMS.txt` and `data/.gitignore`; `data = TRUE` copies it all.
 
 * The cacheChaining jump message now says what happened: "Using cacheChaining: restored 2 events from
   the cache (NRV_summary init, Biomass_summary init); continuing with the next scheduled event".
@@ -223,6 +237,14 @@
   is unchanged.
 
 ## Bug fixes
+
+* `moduleRmdToVignette()` copies `.bib` files kept beside the module's `.Rmd` into `vignettes/`, as well as the `citations/` and `figures/` folders. A module whose header names a root-level bibliography (the MPB modules use `bibliography.bib`) failed to build its pkgdown site with "File bibliography.bib not found in resource path".
+
+* `simInit()` no longer fails with "argument 1 is not a vector" (or "names(x) must be a character vector") when an object a module expects comes through `inputs` rather than `objects`, and that module's `.inputObjects` runs. `objects` was subset by every user-supplied name, including those from `inputs`.
+
+* `P()` works when a calling function's source file no longer exists. Outside an event, `P()` looks for the calling module through the source files of the functions on the stack, and stopped with "Specified path ... does not exist" on the first one missing: a package installed with source references points at its install-time temporary folder (testthat's and rlang's, in a test). Such files are now skipped.
+
+* A future started inside a module's event no longer carries the whole `simList` to its worker. `spades()` keeps the running `simList` in `savedSimEnv()`, an environment that was built into the package's lazy-load database. With SpaDES.core installed with source references, every call of its code on the stack reaches those environments when serialized, and future (1.82.0) sends `sys.calls()` with every future: a module running futures on a cluster sent the whole `simList` once per SpaDES.core frame, about 3 GB per future in one LandWeb summary. The environment is now made when the package loads.
 
 * `moduleObjects(sim)` reports each module's outputs. Given a `simList`, it built the outputs table from `inputObjects()`, so it listed every input twice and no outputs.
 
@@ -630,6 +652,8 @@
   silently dropped on a lazy round trip.
 
 ## Deprecated
+
+* `downloadData()` is deprecated (#315). A module should get its data in `.inputObjects` with `reproducible::prepInputs()`, which `simInit()` runs; `downloadData()` only gets the files listed in the module's `CHECKSUMS.txt`, so it cannot promise to get everything a module needs. It still works, with one deprecation warning per call (none inside `downloadModule(..., data = TRUE)`, which warns itself). The module templates no longer suggest it.
 
 * `downloadModule()` is deprecated in favour of `SpaDES.project::getModule()`, which fetches a module from its own GitHub repository at a branch, a version tag or its latest release, with its child modules. `downloadModule()` reads `.zip` files from `PredictiveEcology/SpaDES-modules`, which holds a few older modules and has had no new module `.zip` files since 2022, so current modules (fireSense, LandR Biomass) could not be downloaded with it. It still works for those older modules, with one deprecation warning per call.
 

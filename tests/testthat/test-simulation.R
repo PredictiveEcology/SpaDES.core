@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 test_that("simulation runs with new Cache chaining", {
   skip_on_cran() # too long
   testInit(sampleModReqdPkgs)

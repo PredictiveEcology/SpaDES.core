@@ -191,6 +191,26 @@ test_that("P and P<- read and write a module's parameters", {
   expect_identical(P(sim, param = "nx", module = "randomLandscapes"), 42)
 })
 
+test_that("P() works when a caller's source file no longer exists", {
+  ## a package installed with source references points at its install-time temporary folder, gone
+  ## once installed; P() walks up the stack for the calling module and stopped on checkPath() of it
+  skip_on_cran()
+  testInit(sampleModReqdPkgs)
+  mp <- getSampleModules(tmpdir)
+  sim <- suppressMessages(
+    simInit(times = list(start = 0, end = 1, timeunit = "year"),
+            modules = list("randomLandscapes"),
+            paths = list(modulePath = mp))
+  )
+  gone <- file.path(tmpdir, "R.INSTALLgone", "pkg", "R", "caller.R")
+  code <- "caller <- function(sim) P(sim)"
+  eval(parse(text = code, srcfile = srcfilecopy(gone, code), keep.source = TRUE))
+  expect_identical(utils::getSrcFilename(caller, full.names = TRUE), gone)
+  expect_false(file.exists(gone))
+
+  expect_identical(caller(sim), params(sim))
+})
+
 test_that("inputs and outputs round-trip", {
   testInit()
 

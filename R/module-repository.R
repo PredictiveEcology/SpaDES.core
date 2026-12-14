@@ -247,7 +247,7 @@ setMethod(
 ################################################################################
 #' Download a module from a SpaDES module GitHub repository
 #'
-#' Deprecated. Use [SpaDES.project::getModule()], which fetches a module from its own GitHub
+#' Deprecated. Use `SpaDES.project::getModule()`, which fetches a module from its own GitHub
 #' repository at a branch, a version tag or the latest release, and its child modules with it.
 #'
 #' Download a .zip file of the module and extract (unzip) it to a user-specified location.

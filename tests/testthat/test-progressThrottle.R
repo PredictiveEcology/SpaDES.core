@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 test_that(".isCliProgressTick detects progress in dynamic and non-dynamic cli modes", {
   testInit(smcc = FALSE, debug = FALSE)
   skip_if_not_installed("cli")

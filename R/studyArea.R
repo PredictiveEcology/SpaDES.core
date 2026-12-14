@@ -83,9 +83,11 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
   structure(w$width, bufferFrom = w$from, unknown = w$unknown)
 }
 
-## A declared buffer: one non-negative number, else NA (unknown); a warning unless it is empty or NA
+## A declared buffer: one non-negative number, else NA (unknown); a warning unless it is NA, or
+## NULL (not declared). An empty value warns like -Inf: both are usually a data-driven default
+## that computed nothing.
 .studyAreaBufferValue <- function(b, module) {
-  if (!length(b) || (length(b) == 1 && is.na(b))) return(NA_real_)
+  if (is.null(b) || (length(b) == 1 && is.na(b))) return(NA_real_)
   if (!is.numeric(b) || length(b) != 1 || b < 0) {
     warning("Module ", module, ": `.studyAreaExpectsBuffer` must be one number of metres >= 0; its buffer is unknown",
             call. = FALSE)
@@ -151,8 +153,8 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
 }
 
 .studyAreaUnknownText <- function(unknown)
-  paste0("module(s) ", paste(unknown, collapse = ", "), " do not declare a valid .studyAreaExpectsBuffer, ",
-         "so the buffer they need is unknown")
+  paste0("the buffer needed by module(s) ", paste(unknown, collapse = ", "), " is unknown ",
+         "(.studyAreaExpectsBuffer is NA, not declared, or not one number >= 0)")
 
 ## An unset `spatialExtent`: the default `terra::ext(rep(0, 4))`, NULL, NA, or an empty list
 ## (what moduleMetadata() gives for a module that leaves `spatialExtent` out)

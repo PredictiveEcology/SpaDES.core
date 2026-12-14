@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 test_that("simList object initializes correctly (1)", {
   testInit(sampleModReqdPkgs)
 

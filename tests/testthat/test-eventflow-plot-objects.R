@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 test_that("objectDiagram(module =, path =) draws one figure per code unit; titles add height", {
   testInit(c(efPkgs, "ggplot2", "ragg", "systemfonts", "textshaping"))
   p <- dirname(efFixtureFire(tmpdir))

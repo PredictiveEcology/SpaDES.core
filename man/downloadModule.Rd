@@ -75,7 +75,7 @@ including whether it was downloaded or not, and whether it was renamed
 (because there was a local copy that had the wrong file name).
 }
 \description{
-Deprecated. Use \code{\link[SpaDES.project:getModule]{SpaDES.project::getModule()}}, which fetches a module from its own GitHub
+Deprecated. Use \code{SpaDES.project::getModule()}, which fetches a module from its own GitHub
 repository at a branch, a version tag or the latest release, and its child modules with it.
 }
 \details{

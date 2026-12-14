@@ -25,7 +25,10 @@
     ## reproducible::useDBI() emits this at verboseLevel=0 (i.e., even when
     ## reproducible.verbose=0) when DBI/RSQLite isn't available or disabled.
     "Using DBI backend",
-    "Using non-DBI backend"
+    "Using non-DBI backend",
+    ## base::require() on the template module's reqdPkgs (ggplot2), which is not installed when
+    ## Suggests are not
+    "Loading required package"
   )
   mess <- testthat::capture_messages(utils::capture.output(force(expr)))
   unknown <- mess[!Reduce("|", lapply(knownPatterns, function(p) grepl(p, mess)))]

@@ -117,6 +117,8 @@ setMethod(
         }
       }
       out <- out1
+      if (identical(defineModuleElement, "reqdPkgs"))
+        out <- .addUndeclaredQuickPlot(out, tmp[["parsedFile"]], filename)
 
     } else {
       out <- NULL

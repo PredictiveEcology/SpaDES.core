@@ -349,7 +349,7 @@ needInstall <- function(
 #' @importFrom reproducible checkPath
 #' @rdname getSampleFiles
 getMapPath <- function(tmpdir) {
-  mapPath <- system.file("maps", package = "quickPlot")
+  mapPath <- system.file("maps", package = "SpaDES.core")
   mapPathTmp <- checkPath(file.path(tmpdir, "maps"), create = TRUE)
   file.copy(dir(mapPath, full.names = TRUE), mapPathTmp)
   mapPathTmp

@@ -28,16 +28,16 @@ package rendition that \code{\link[=convertToPackage]{convertToPackage()}} makes
 authors line, and the \code{moduleInputs()}, \code{moduleParams()} and
 \code{moduleOutputs()} tables -- passes the module path as \code{".."}, relative
 to the \code{.Rmd}. From \verb{vignettes/} that is \code{"../.."}. Only R code (code
-chunks and inline \code{`r `} expressions) is rewritten: the template's
-prose also shows \code{".."}, as advice to the reader, and is left alone;
+chunks and inline \code{`r `} expressions) is rewritten: \code{".."} in
+prose, e.g. advice to the reader, is left alone;
 \item \strong{the output format.} The template renders with
 \code{bookdown::html_document2}, whose numbered table cross-references
 (\verb{\\@ref(tab:...)}) \pkg{pkgdown} would otherwise replace with its own
 format and leave unresolved. \code{pkgdown: as_is: true} is added to the YAML
 header, unless the header already has a \code{pkgdown} entry;
-\item \strong{the \verb{citations/} and \verb{figures/} directories}, which the header's
-\code{bibliography} and the text refer to by relative path. They are copied
-into \verb{vignettes/}.
+\item \strong{the \verb{citations/} and \verb{figures/} directories, and any \code{.bib} file
+beside the \code{.Rmd}}, which the header's \code{bibliography} and the text
+refer to by relative path. They are copied into \verb{vignettes/}.
 }
 
 \verb{\pkg{pkgdown}} builds from an \emph{installed} package, so install the package

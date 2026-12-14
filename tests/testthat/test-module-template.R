@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 test_that("module templates work", {
   testInit(c("knitr", "rmarkdown"), smcc = FALSE)
 
@@ -282,11 +284,6 @@ test_that("newModule() writes no absolute paths into the generated module", {
   )
   expect_length(grep("path = '..')", rmd, fixed = TRUE), 2)
 
-  ## the prose advises the reader with the same relative path the code uses
-  expect_length(
-    grep(paste0('`downloadData("', moduleName, '", "..")`'), rmd, fixed = TRUE), 1
-  )
-
   ## the generated unit test resolves modulePath from tests/testthat/
   tmpl <- readLines(file.path(mpath, "tests", "testthat", "test-template.R"))
   expect_length(grep('modulePath = file.path("..", "..", "..")', tmpl, fixed = TRUE), 1)
@@ -298,6 +295,11 @@ test_that("the module Rmd template has the generated event sections", {
   rmd <- readLines(file.path(tmpdir, "efTmpl", "efTmpl.Rmd"))
   expect_true(any(grepl("SpaDES.core::includeModuleEventFlow(ef, \"figures/efTmpl_eventFlow.png\")", rmd, fixed = TRUE)))
   expect_true(any(grepl("SpaDES.core::kableModuleObjects(ef", rmd, fixed = TRUE)))
+  ## the metadata tables continue across PDF pages rather than being cut off
+  for (df in c("df_inputs", "df_params", "df_pkgs", "df_outputs")) {
+    expect_true(any(grepl(paste0("SpaDES.docs::moduleTable(", df, ","), rmd, fixed = TRUE)))
+  }
+  expect_false(any(grepl("scale_down", rmd, fixed = TRUE)))
   ## the sentence that refers to the table is passed as `lead`, so it comes only with a table
   expect_true(any(grepl('lead = "Table \\\\@ref(tab:eventObjects-efTmpl)', rmd, fixed = TRUE)))
   expect_false(any(grepl("^Table \\\\@ref\\(tab:eventObjects", rmd)))
@@ -311,6 +313,7 @@ test_that("a new module's Rmd knits with the event flow, index and figures", {
   testInit(c(efPkgs, "rmarkdown", "bookdown", "knitr", "kableExtra", "ggplot2", "ragg", "systemfonts",
              "textshaping"), smcc = FALSE)
   skip_on_cran(); skip_if_offline()  # the template's setup chunk downloads a badge
+  skip_if_not_installed("SpaDES.docs", "0.6.6")  # the template's tables
   newModule("efKnit", tmpdir, open = FALSE)
   rmd <- file.path(tmpdir, "efKnit", "efKnit.Rmd")
   rmarkdown::render(rmd, quiet = TRUE)

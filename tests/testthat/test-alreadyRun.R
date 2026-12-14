@@ -1,3 +1,5 @@
+skip_on_cran() # slow: keeps the CRAN check under its 10-minute limit
+
 ## simInit(alreadyRun = ): a new module receives a finished run's saved outputs at their save
 ## times, without that run's modules running. The run is a real run of `makesX`
 ## (x = time, saved every 2 years); `fetch` copies files from a "remote" folder and records
