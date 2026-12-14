@@ -142,8 +142,8 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_identical(attr(sa, "buffer"), 5000)
 
   # Test: buffer is NA
-  ## Expect buffer of 0 with message that buffer is invalid
-  sa <- studyAreaFromReporting(sar, c("naMod"), path = modPath)   # nothing needs a buffer
+  ## Expect buffer of 0 with message (not warning) that buffer is unknown
+  sa <- studyAreaFromReporting(sar, c("naMod"), path = modPath)
   expect_identical(attr(sa, "buffer"), 0)
   expect_equal(sum(terra::expanse(sa)), sum(terra::expanse(sar)))
 
