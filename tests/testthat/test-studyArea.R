@@ -53,7 +53,7 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   writeSAModule(modPath, "grp", childModules = 'c("vegMod", "dataMod")')
   sar <- saSquare()
 
-  # Test: buffers are 20000, 5000, and NA
+  ## buffers are 20000, 5000, and NA
   ## Expect a 50 km square buffered by 20 km: 90 km wide, rounded corners
   ## Message (not warning) that NA buffer is unknown
   sa <- studyAreaFromReporting(sar, c("fireMod", "vegMod", "naMod"), path = modPath)
@@ -62,45 +62,45 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   expect_true(inherits(sa, "SpatVector"))
   expect_equal(sum(terra::expanse(sa)), 50000^2 + 4 * 50000 * 20000 + pi * 20000^2, tolerance = 0.01)
 
-  # Test: buffers are 20000 and `sqrt(5e5 * 1e4)`
+  ## buffers are 20000 and `sqrt(5e5 * 1e4)`
   sa <- suppressMessages(studyAreaFromReporting(sar, c("fireMod", "callMod"), path = modPath))
   expect_identical(attr(sa, "bufferFrom"), "callMod")
   expect_equal(attr(sa, "buffer"), sqrt(5e9))
 
-  # Test: buffers are 5000 and `c(1, 2)`
+  ## buffers are 5000 and `c(1, 2)`
   ## Expect warning due to invalid buffer with length > 1
   expect_warning(sa <- suppressMessages(studyAreaFromReporting(sar, c("vegMod", "badMod"), path = modPath)),
                  "badMod.*one number")
   expect_identical(attr(sa, "buffer"), 5000)
 
-  # Test: buffers are 5000, `max(numeric(0))`, absent, and NA
+  ## buffers are 5000, `max(numeric(0))`, absent, and NA
   ## Expect that an invalid or empty declared value, or NA, is unknown, not 0
   b <- suppressWarnings(studyAreaBuffer(c("vegMod", "infMod", "emptyMod", "naMod"), path = modPath))
   expect_identical(as.numeric(b), 5000)
   expect_identical(attr(b, "unknown"), c("infMod", "emptyMod", "naMod"))
 
-  # Test: buffer is `max(numeric(0))` (-Inf)
+  ## buffer is `max(numeric(0))` (-Inf)
   ## Expect warning due to invalid buffer with value <0
   expect_warning(studyAreaBuffer("infMod", path = modPath), "infMod.*buffer is unknown")
 
-  # Test: buffer is `numeric(0)`
+  ## buffer is `numeric(0)`
   ## Expect warning due to invalid buffer with length <0
   expect_warning(studyAreaBuffer("emptyMod", path = modPath), "emptyMod.*buffer is unknown")
 
-  # Test: buffer is NA; expect no warning
+  ## buffer is NA; expect no warning
   expect_silent(studyAreaBuffer("naMod", path = modPath))
 
-  # Test: buffer is absent, expect no warning
+  ## buffer is absent; expect no warning
   expect_silent(studyAreaBuffer("dataMod", path = modPath))
 
-  # Test: buffers are taken from child modules with buffers of 5000 and absent
+  ## buffers are taken from child modules with buffers of 5000 and absent
   expect_message(sa <- studyAreaFromReporting(sar, "grp", path = modPath),
                  "5,000 m buffer.*vegMod.*dataMod is unknown")
   expect_identical(attr(sa, "buffer"), 5000)
   b <- studyAreaBuffer("grp", path = modPath)
   expect_identical(attr(b, "unknown"), "dataMod")
 
-  # Test: module has buffer of 3000 and leaves spatialExtent out of its metadata (moduleMetadata() gives list())
+  ## module has buffer of 3000 and leaves spatialExtent out of its metadata (moduleMetadata() gives list())
   ## Expect buffer without clipping
   bareDir <- file.path(modPath, "bareMod"); dir.create(bareDir)
   writeLines('defineModule(sim, list(name = "bareMod", version = list(bareMod = "0.0.1"),
@@ -109,25 +109,25 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
   sa <- suppressMessages(studyAreaFromReporting(sar, "bareMod", path = modPath))
   expect_identical(attr(sa, "buffer"), 3000)
 
-  # Test: modules can be found across several module paths
+  ## modules can be found across several module paths
   modPath2 <- file.path(tmpdir, "modules2")
   writeSAModule(modPath2, "otherMod", 7000)
   b <- studyAreaBuffer(c("vegMod", "otherMod"), path = c(modPath, modPath2))
   expect_equal(as.numeric(b), 7000)
   expect_identical(attr(b, "bufferFrom"), "otherMod")
 
-  # Test: expect error if module is not found
+  ## expect error if module is not found
   expect_error(studyAreaBuffer("noSuchMod", path = modPath), "noSuchMod is not in")
 
-  # Test: buffers are 20000 and 5000; user overrides module's 5000 buffer with value of 30000
+  ## buffers are 20000 and 5000; user overrides module's 5000 buffer with value of 30000
   expect_equal(as.numeric(studyAreaBuffer(c("fireMod", "vegMod"), path = modPath,
                                           params = list(vegMod = list(.studyAreaExpectsBuffer = 30000)))), 30000)
 
-  # Test: buffers are 20000 and 5000; user overrides all buffers with global parameter
+  ## buffers are 20000 and 5000; user overrides all buffers with global parameter
   expect_equal(as.numeric(studyAreaBuffer(c("fireMod", "vegMod"), path = modPath,
                                           params = list(.globals = list(.studyAreaExpectsBuffer = 1000)))), 1000)
 
-  # Test: buffers are 20000 and absent; user overrides 20000 buffer with 8000; global buffer is set to 1000
+  ## buffers are 20000 and absent; user overrides 20000 buffer with 8000; global buffer is set to 1000
   ## the user's value for fireMod (8000) beats the user's .globals (1000);
   ## .globals doesn't reach dataMod, which doesn't declare the parameter.
   b <- studyAreaBuffer(c("fireMod", "dataMod"), path = modPath,
