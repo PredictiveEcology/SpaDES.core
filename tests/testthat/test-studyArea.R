@@ -55,7 +55,7 @@ test_that("studyAreaFromReporting: largest buffer, computed defaults, parent exp
 
   # Test: buffers are 20000, 5000, and NA
   ## Expect a 50 km square buffered by 20 km: 90 km wide, rounded corners
-  ## Message that NA buffer is considered invalid
+  ## Message (not warning) that NA buffer is unknown
   sa <- studyAreaFromReporting(sar, c("fireMod", "vegMod", "naMod"), path = modPath)
   expect_identical(attr(sa, "buffer"), 20000)
   expect_identical(attr(sa, "bufferFrom"), "fireMod")
