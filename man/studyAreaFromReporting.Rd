@@ -82,12 +82,22 @@ need.
 
 }}
 \examples{
-\dontrun{
-  sar <- terra::vect("POLYGON ((-1500000 7500000, -1450000 7500000, -1450000 7550000,
-                      -1500000 7550000, -1500000 7500000))", crs = "ESRI:102001")
-  sa <- studyAreaFromReporting(sar, modules = c("scfm", "Biomass_core"), path = "modules")
-  attr(sa, "buffer")
+## two modules in a temporary folder, each saying how far its processes reach (metres)
+modPath <- file.path(tempdir(), "studyAreaModules")
+for (m in c("fireMod", "vegMod")) {
+  newModule(m, modPath, open = FALSE)
+  f <- file.path(modPath, m, paste0(m, ".R"))
+  buffer <- if (m == "fireMod") 20000 else 5000
+  ## the new module's template declares the parameter with an unknown (NA) buffer
+  x <- sub("(\\\\.studyAreaExpectsBuffer\", \"numeric\", )NA", paste0("\\\\1", buffer), readLines(f))
+  writeLines(x, f)
 }
+sar <- terra::vect("POLYGON ((-1500000 7500000, -1450000 7500000, -1450000 7550000,
+                    -1500000 7550000, -1500000 7500000))", crs = "ESRI:102001")
+sa <- studyAreaFromReporting(sar, modules = c("fireMod", "vegMod"), path = modPath)
+attr(sa, "buffer") # 20000, the largest
+attr(sa, "bufferFrom") # "fireMod"
+unlink(modPath, recursive = TRUE)
 }
 \seealso{
 \link{dotParameters}, \code{\link[=defineModule]{defineModule()}}
