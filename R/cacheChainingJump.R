@@ -391,11 +391,12 @@
 
 ## An entry's tags. In the file backend a tag write rewrites the whole tag file under a lock, and the
 ## reader of showCacheFast() takes none, so it can see the file between one tag write and the next, or
-## part-written: read under the writer's lock. (A DBI backend answers with one SELECT, already consistent.)
+## part-written: read under the writer's lock, taken shared so that readers do not wait for each other
+## (a writer waits for them all, and they for it). (A DBI backend answers with one SELECT, already consistent.)
 ## NULL when they cannot be read, which means no jump.
 .chainEntryTags <- function(cacheId, cachePath = getOption("reproducible.cachePath")) {
   read <- function() showCacheFast(cacheId = cacheId, cachePath = cachePath)
-  sc <- try(if (useDBI()) read() else withLockFile(CacheTagLockFile(cachePath, cacheId), read()),
+  sc <- try(if (useDBI()) read() else withLockFile(CacheTagLockFile(cachePath, cacheId), read(), exclusive = FALSE),
             silent = TRUE)
   if (is(sc, "try-error") || !NROW(sc)) NULL else sc
 }

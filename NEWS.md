@@ -8,6 +8,8 @@
 
 ## Bug fixes
 
+* Reading an entry's tags for event chaining no longer waits for other readers: it takes the tag lock shared, not exclusive. With `reproducible` 3.3.0.9004 a cache hit also no longer grows the entry's tag file, so on a shared cluster jobs no longer wait minutes for the lock of a much reused entry.
+
 * The example of `studyAreaFromReporting()` and `studyAreaBuffer()` needed modules `scfm` and `Biomass_core` in `./modules`, so `R CMD check` failed with "Module scfm is not in modules". It now makes two modules with `newModule()` in `tempdir()`.
 
 * `setPaths(scratchPath = X)` (and so `simInit(paths = list(scratchPath = X))`) now puts the default `terraPath` and `rasterPath` under `X`. They were built from the scratch path in place before the call, so terra kept writing its temporary files to the old location (by default `tempdir()/SpaDES/scratch/terra`) and `X/terra` stayed empty. An explicit `terraPath` or `rasterPath` is used as given.
