@@ -94,3 +94,29 @@ test_that(".rowLabels renames rows by exact name, then by pattern", {
   expect_identical(.rowLabels(series, c(ANPP = "Net growth")),
                    c("vegAttr_Biomass", "Net growth", "Biomass"))
 })
+
+test_that("reportFigures removes its earlier pages, or stops with overwrite = FALSE", {
+  skip_if_not_installed("png")
+  testInit()
+
+  sim <- simInit(times = list(start = 1, end = 2), paths = list(outputPath = tmpdir))
+  for (i in 1:3) {
+    f <- file.path(tmpdir, paste0("fig", letters[i], ".png"))
+    grDevices::png(f, width = 100, height = 100)
+    grid::grid.newpage()
+    grDevices::dev.off()
+    sim@outputs <- outputsAppend(sim@outputs, saveTime = 1, objectName = paste0("fig", letters[i]),
+                                 file = f)
+  }
+  path <- file.path(tmpdir, "report")
+  # 3 figures, 1 per page: 3 pages
+  sim <- reportFigures(sim, path = path, ncol = 1, nrow = 1, panelSize = 1, res = 20) |>
+    suppressMessages()
+  expect_length(list.files(path), 3)
+  # now 1 page: the 2 pages from before are gone
+  sim <- reportFigures(sim, path = path, ncol = 3, nrow = 1, panelSize = 1, res = 20) |>
+    suppressMessages()
+  expect_identical(list.files(path), "reportFigures_1.png")
+
+  expect_error(reportFigures(sim, path = path, overwrite = FALSE), "pages already exist")
+})

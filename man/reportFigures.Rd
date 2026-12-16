@@ -13,7 +13,8 @@ reportFigures(
   nrow = 4,
   panelSize = 4,
   res = 150,
-  prefix = "reportFigures"
+  prefix = "reportFigures",
+  overwrite = TRUE
 )
 }
 \arguments{
@@ -40,6 +41,10 @@ regular expression; rows not matched keep their figure name.}
 \item{res}{Resolution of the pages, in pixels per inch.}
 
 \item{prefix}{Start of the page file names.}
+
+\item{overwrite}{Logical. If \code{TRUE} (the default), remove the pages already in
+\code{path} (files named \verb{<prefix>_<n>.png} and \verb{<prefix>_timeSeries_<n>.png})
+before writing new ones. If \code{FALSE}, stop if any of them exists.}
 }
 \value{
 The \code{simList}, with the pages added to \code{outputs(sim)}. The page files
@@ -67,7 +72,9 @@ Each time-series row is labelled on its left with its figure name; see
 \code{rowLabels} to rename them or leave them out.
 
 The pages are saved as \code{.png} files and added to \code{outputs(sim)}. Pages from an
-earlier call are not included in a later one.
+earlier call are not included in a later one. With \code{overwrite = TRUE}, pages
+from an earlier call in the same folder are removed first, so no page is left
+over from a run that had more pages.
 }
 \examples{
 \donttest{

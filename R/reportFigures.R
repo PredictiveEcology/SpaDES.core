@@ -18,7 +18,9 @@
 #' `rowLabels` to rename them or leave them out.
 #'
 #' The pages are saved as `.png` files and added to `outputs(sim)`. Pages from an
-#' earlier call are not included in a later one.
+#' earlier call are not included in a later one. With `overwrite = TRUE`, pages
+#' from an earlier call in the same folder are removed first, so no page is left
+#' over from a run that had more pages.
 #'
 #' @param sim A `simList`, usually at the end of [spades()].
 #' @param figures Optional character vector of regular expressions. Only figures
@@ -35,6 +37,9 @@
 #' @param panelSize Width and height of each panel, in inches.
 #' @param res Resolution of the pages, in pixels per inch.
 #' @param prefix Start of the page file names.
+#' @param overwrite Logical. If `TRUE` (the default), remove the pages already in
+#'   `path` (files named `<prefix>_<n>.png` and `<prefix>_timeSeries_<n>.png`)
+#'   before writing new ones. If `FALSE`, stop if any of them exists.
 #'
 #' @return The `simList`, with the pages added to `outputs(sim)`. The page files
 #'   are also in the attribute `"files"`.
@@ -59,7 +64,7 @@
 #' }
 reportFigures <- function(sim, figures = NULL, rowLabels = TRUE, path = figurePath(sim),
                           ncol = 3, nrow = 4, panelSize = 4, res = 150,
-                          prefix = "reportFigures") {
+                          prefix = "reportFigures", overwrite = TRUE) {
   if (!requireNamespace("png", quietly = TRUE))
     stop("reportFigures() needs the png package: install.packages('png')")
 
@@ -82,6 +87,14 @@ reportFigures <- function(sim, figures = NULL, rowLabels = TRUE, path = figurePa
     series <- themes[nTimes > 1]
     once <- themes[nTimes == 1]
     checkPath(path, create = TRUE)
+    oldPages <- list.files(path, full.names = TRUE,
+                           pattern = paste0("^", prefix, "_(timeSeries_)?[0-9]+\\.png$"))
+    if (length(oldPages)) {
+      if (!isTRUE(overwrite))
+        stop("reportFigures: pages already exist in ", path, " (", basename(oldPages[1]),
+             ", ...); use overwrite = TRUE or another prefix")
+      unlink(oldPages)
+    }
 
     if (length(series)) {
       times <- sort(unique(figs$saveTime[figs$figure %in% series]))
