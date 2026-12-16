@@ -13,7 +13,7 @@ URL:
     https://spades-core.predictiveecology.org/,
     https://github.com/PredictiveEcology/SpaDES.core
 Date: 2026-12-14
-Version: 3.3.0.9004
+Version: 3.3.0.9007
 Authors@R: c(
     person("Alex M", "Chubaty", , "achubaty@for-cast.ca", role = c("aut"),
            comment = c(ORCID = "0000-0001-7146-8135")),
@@ -34,6 +34,8 @@ Imports:
     codetools,
     data.table (>= 1.11.0),
     fs,
+    grDevices,
+    grid,
     igraph (>= 1.0.1),
     lobstr,
     methods,
@@ -159,6 +161,7 @@ Collate:
     'progress.R'
     'project-template.R'
     'reexports.R'
+    'reportFigures.R'
     'restart.R'
     'save.R'
     'saveLoadSimList.R'
