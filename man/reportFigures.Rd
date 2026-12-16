@@ -81,11 +81,12 @@ over from a run that had more pages.
 if (requireNamespace("png", quietly = TRUE)) {
   tmp <- tempfile()
   sim <- simInit(times = list(start = 1, end = 2), paths = list(outputPath = tmp))
+  # what Plots() does for each figure it saves: write it, and record it
   for (t in 1:2) {
+    time(sim) <- t
     f <- file.path(tmp, paste0("map_year_", t, ".png"))
     png(f); image(matrix(runif(100) * t, 10)); dev.off()
-    outputs(sim) <- outputsAppend(outputs(sim), saveTime = t,
-                                  objectName = paste0("map_year_", t), file = f)
+    sim <- registerOutputs(filename = f, sim = sim, objectName = paste0("map_year_", t))
   }
   sim <- reportFigures(sim)
   attr(sim, "files")
