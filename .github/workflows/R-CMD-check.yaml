@@ -18,6 +18,9 @@ jobs:
     with:
       # A Depends-on: PR's floor may name its version (or the post-merge bump); solve against it
       depends-on-virtual-bump: true
+      # A merge into development runs only ubuntu-latest (release): the code already
+      # passed the full matrix on its pull request. Saves runners.
+      reduced-matrix-on-push-to: development
       # Extra legs on top of the reusable base (release + oldrel-1 + ubuntu nosuggests):
       # windows nosuggests, windows oldrel-2, and ubuntu R 4.3, the R floor in DESCRIPTION
       # (keep the two in step). Vignette compaction is the reusable default.
