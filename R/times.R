@@ -316,15 +316,14 @@ setMethod(
   "maxTimeunit",
   signature(sim = "simList"),
   definition = function(sim) {
-    if (length(sim@depends@dependencies)) {
-      if (!is.null(sim@depends@dependencies[[1]])) {
-        timesteps <- lapply(sim@depends@dependencies, function(x) {
-          x@timeunit
-        })
-        if (!all(sapply(timesteps, is.na))) {
-          return(timesteps[!is.na(timesteps)][[which.max(sapply(
-            timesteps[!sapply(timesteps, is.na)], function(x) .getTU(x, envir(sim))))]])
-        }
+    deps <- .moduleDepsList(sim)
+    if (length(deps)) {
+      timesteps <- lapply(deps, function(x) {
+        x@timeunit
+      })
+      if (!all(sapply(timesteps, is.na))) {
+        return(timesteps[!is.na(timesteps)][[which.max(sapply(
+          timesteps[!sapply(timesteps, is.na)], function(x) .getTU(x, envir(sim))))]])
       }
     }
     return(NA_character_)
@@ -357,15 +356,14 @@ setMethod(
   "minTimeunit",
   signature(sim = "simList"),
   definition = function(sim) {
-    if (length(sim@depends@dependencies)) {
-      if (!is.null(sim@depends@dependencies[[1]])) {
-        timesteps <- lapply(sim@depends@dependencies, function(x) {
-          x@timeunit
-        })
-        if (!all(sapply(timesteps, is.na))) {
-          return(timesteps[!is.na(timesteps)][[which.min(sapply(
-            timesteps[!sapply(timesteps, is.na)], function(x) .getTU(x, envir(sim))))]])
-        }
+    deps <- .moduleDepsList(sim)
+    if (length(deps)) {
+      timesteps <- lapply(deps, function(x) {
+        x@timeunit
+      })
+      if (!all(sapply(timesteps, is.na))) {
+        return(timesteps[!is.na(timesteps)][[which.min(sapply(
+          timesteps[!sapply(timesteps, is.na)], function(x) .getTU(x, envir(sim))))]])
       }
     }
     return("second")

@@ -241,8 +241,9 @@ setMethod(
       #   eventPriority = .normal()
       # )
 
-      prevNamedModules <- if (!is.null(unlist(sim@depends@dependencies))) {
-        unlist(lapply(sim@depends@dependencies, function(x) slot(x, "name")))
+      deps <- .moduleDepsList(sim)
+      prevNamedModules <- if (length(deps)) {
+        unlist(lapply(deps, function(x) slot(x, "name")))
       } else {
         NULL
       }

@@ -275,5 +275,9 @@ setClass(
 
 .emptySimDeps <- new(".simDeps")
 
+## The modules' .moduleDeps objects of `sim`, an empty list when there are none: a simList with no modules has
+## `dependencies = list(NULL)` (the prototype above; the validity function cannot remove it)
+.moduleDepsList <- function(sim) Filter(Negate(is.null), sim@depends@dependencies)
+
 isExtents <- function(x)
   is(x, "SpatExtent") || is(x, "Extent")

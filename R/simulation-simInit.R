@@ -2366,7 +2366,7 @@ resolveDepsRunInitIfPoss <- function(sim, modules, paths, params, objects, input
 }
 
 updateParamsFromGlobals <- function(sim, dontUseGlobals = list(), verbose = getOption("reproducible.verbose")) {
-  deps <- Filter(Negate(is.null), sim@depends@dependencies)
+  deps <- .moduleDepsList(sim)
   if (!length(deps)) return(sim)
   modDefaultParams <- Map(mod = deps, function(mod) mod@parameters$paramName)
   sim@params <- updateParamsSlotFromGlobals(sim@params, dontUseGlobals = dontUseGlobals,
