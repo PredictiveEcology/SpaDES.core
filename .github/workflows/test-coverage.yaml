@@ -15,3 +15,6 @@ jobs:
   test-coverage:
     uses: PredictiveEcology/actions/.github/workflows/test-coverage.yaml@main
     secrets: inherit
+    with:
+      # A Depends-on: PR's floor may name its version (or the post-merge bump); solve against it
+      depends-on-virtual-bump: true
