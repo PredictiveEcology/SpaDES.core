@@ -23,9 +23,10 @@ test_that("reportFigures arranges time series in rows and single figures on page
   expect_identical(basename(files), c("reportFigures_timeSeries_1.png", "reportFigures_1.png"))
   expect_true(all(file.exists(files)))
 
-  # time series page: 2 rows (biomass, ANPP) by 3 columns (2020, 2030, 2040)
+  # time series page: 2 rows (biomass, ANPP) by 3 columns (2020, 2030, 2040),
+  # plus a 0.5 inch column of row labels
   dims <- dim(png::readPNG(files[1]))
-  expect_identical(dims[1:2], c(2L, 3L) * 50L)
+  expect_equal(dims[1:2], c(100, 175))
   # single figures: 2 figures, so 1 row by 2 columns
   dims <- dim(png::readPNG(files[2]))
   expect_identical(dims[1:2], c(1L, 2L) * 50L)
@@ -41,7 +42,15 @@ test_that("reportFigures arranges time series in rows and single figures on page
     suppressMessages()
   expect_identical(basename(attr(sim, "files")), "onlyANPP_timeSeries_1.png")
   dims <- dim(png::readPNG(attr(sim, "files")))
-  expect_identical(dims[1:2], c(1L, 3L) * 50L)
+  expect_equal(dims[1:2], c(50, 175))
+
+  # rowLabels = FALSE leaves out the label column
+  sim <- reportFigures(sim, rowLabels = FALSE, panelSize = 1, res = 50, prefix = "noLabels") |>
+    suppressMessages()
+  dims <- dim(png::readPNG(attr(sim, "files")[1]))
+  expect_identical(dims[1:2], c(2L, 3L) * 50L)
+
+  expect_error(reportFigures(sim, rowLabels = "Biomass"), "named character vector")
 })
 
 test_that("reportFigures splits rows over pages, and says when there is nothing to arrange", {
@@ -73,4 +82,15 @@ test_that(".figureName removes only a save time at the end of a name", {
                 c(2030, 1, 5, 2020)),
     c("vegAttr_Biomass", "map_11", "plot", "speciesEcoregion_2020_maxB")
   )
+})
+
+test_that(".rowLabels renames rows by exact name, then by pattern", {
+  series <- c("vegAttr_Biomass", "vegAttr_ANPP", "Biomass")
+  expect_identical(.rowLabels(series, TRUE), series)
+  expect_null(.rowLabels(series, FALSE))
+  # "Biomass" matches one name exactly, so only that row is renamed
+  expect_identical(.rowLabels(series, c(Biomass = "B")), c("vegAttr_Biomass", "vegAttr_ANPP", "B"))
+  # "ANPP" matches no name exactly, so it is used as a pattern
+  expect_identical(.rowLabels(series, c(ANPP = "Net growth")),
+                   c("vegAttr_Biomass", "Net growth", "Biomass"))
 })

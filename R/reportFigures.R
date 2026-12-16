@@ -14,6 +14,9 @@
 #' removed from its end (e.g., `vegAttr_Biomass_year_2030` and
 #' `vegAttr_Biomass_year_2040` are both `vegAttr_Biomass`).
 #'
+#' Each time-series row is labelled on its left with its figure name; see
+#' `rowLabels` to rename them or leave them out.
+#'
 #' The pages are saved as `.png` files and added to `outputs(sim)`. Pages from an
 #' earlier call are not included in a later one.
 #'
@@ -21,6 +24,11 @@
 #' @param figures Optional character vector of regular expressions. Only figures
 #'   whose names match one of them are included, in the order of the patterns.
 #'   `NULL` (the default) includes every figure, in the order they were saved.
+#' @param rowLabels Labels for the time-series rows. `TRUE` (the default) labels
+#'   each row with its figure name; `FALSE` leaves them out. A named character
+#'   vector renames rows: `c(Biomass = "Aboveground biomass")`. Each name is
+#'   matched to the figure names exactly or, if none matches exactly, as a
+#'   regular expression; rows not matched keep their figure name.
 #' @param path The folder for the pages. Defaults to [figurePath()].
 #' @param ncol Number of columns on pages of figures saved once.
 #' @param nrow Number of rows per page.
@@ -49,8 +57,9 @@
 #'   unlink(tmp, recursive = TRUE)
 #' }
 #' }
-reportFigures <- function(sim, figures = NULL, path = figurePath(sim), ncol = 3, nrow = 4,
-                          panelSize = 4, res = 150, prefix = "reportFigures") {
+reportFigures <- function(sim, figures = NULL, rowLabels = TRUE, path = figurePath(sim),
+                          ncol = 3, nrow = 4, panelSize = 4, res = 150,
+                          prefix = "reportFigures") {
   if (!requireNamespace("png", quietly = TRUE))
     stop("reportFigures() needs the png package: install.packages('png')")
 
@@ -82,11 +91,12 @@ reportFigures <- function(sim, figures = NULL, path = figurePath(sim), ncol = 3,
           if (length(f)) f[length(f)] else NA_character_
         }, "")
       }, character(length(times))))
+      labels <- .rowLabels(series, rowLabels)
       pages <- split(seq_along(series), ceiling(seq_along(series) / nrow))
       for (p in seq_along(pages)) {
         f <- file.path(path, paste0(prefix, "_timeSeries_", p, ".png"))
         .reportPage(as.vector(t(panels[pages[[p]], , drop = FALSE])), length(pages[[p]]),
-                    length(times), f, panelSize, res)
+                    length(times), f, panelSize, res, labels = labels[pages[[p]]])
         files <- c(files, f)
       }
     }
@@ -128,17 +138,43 @@ reportFigures <- function(sim, figures = NULL, path = figurePath(sim), ncol = 3,
   }, "")
 }
 
-## Draw png files on one page, row by row; NA leaves a panel empty
-.reportPage <- function(files, nrow, ncol, file, panelSize, res) {
-  grDevices::png(file, width = panelSize * ncol, height = panelSize * nrow, units = "in", res = res)
+## Row labels: figure names, renamed by a named vector (exact names first, then patterns)
+.rowLabels <- function(series, rowLabels) {
+  if (isFALSE(rowLabels)) return(NULL)
+  labels <- series
+  if (is.character(rowLabels) && length(rowLabels)) {
+    if (is.null(names(rowLabels)) || any(!nzchar(names(rowLabels))))
+      stop("rowLabels must be TRUE, FALSE, or a named character vector, ",
+           "e.g. c(Biomass = \"Aboveground biomass\")")
+    for (nm in names(rowLabels)) {
+      hit <- if (nm %in% series) series == nm else grepl(nm, series)
+      labels[hit] <- rowLabels[[nm]]
+    }
+  }
+  labels
+}
+
+## Draw png files on one page, row by row; NA leaves a panel empty.
+## With labels, a narrow column on the left holds one label per row.
+.reportPage <- function(files, nrow, ncol, file, panelSize, res, labels = NULL) {
+  labelWidth <- if (length(labels)) 0.5 else 0
+  grDevices::png(file, width = panelSize * ncol + labelWidth, height = panelSize * nrow,
+                 units = "in", res = res)
   on.exit(grDevices::dev.off())
   grid::grid.newpage()
-  grid::pushViewport(grid::viewport(layout = grid::grid.layout(nrow, ncol)))
+  widths <- grid::unit(c(if (labelWidth) labelWidth, rep(panelSize, ncol)), "in")
+  grid::pushViewport(grid::viewport(layout = grid::grid.layout(nrow, length(widths),
+                                                               widths = widths)))
+  offset <- if (labelWidth) 1 else 0
+  for (r in seq_along(labels)) {
+    grid::grid.text(labels[r], rot = 90, gp = grid::gpar(fontsize = 14, fontface = "bold"),
+                    vp = grid::viewport(layout.pos.row = r, layout.pos.col = 1))
+  }
   for (i in seq_along(files)) {
     if (is.na(files[i])) next
     grid::grid.raster(png::readPNG(files[i]),
                       vp = grid::viewport(layout.pos.row = (i - 1) %/% ncol + 1,
-                                          layout.pos.col = (i - 1) %% ncol + 1))
+                                          layout.pos.col = (i - 1) %% ncol + 1 + offset))
   }
   invisible(file)
 }

@@ -7,6 +7,7 @@
 reportFigures(
   sim,
   figures = NULL,
+  rowLabels = TRUE,
   path = figurePath(sim),
   ncol = 3,
   nrow = 4,
@@ -21,6 +22,12 @@ reportFigures(
 \item{figures}{Optional character vector of regular expressions. Only figures
 whose names match one of them are included, in the order of the patterns.
 \code{NULL} (the default) includes every figure, in the order they were saved.}
+
+\item{rowLabels}{Labels for the time-series rows. \code{TRUE} (the default) labels
+each row with its figure name; \code{FALSE} leaves them out. A named character
+vector renames rows: \code{c(Biomass = "Aboveground biomass")}. Each name is
+matched to the figure names exactly or, if none matches exactly, as a
+regular expression; rows not matched keep their figure name.}
 
 \item{path}{The folder for the pages. Defaults to \code{\link[=figurePath]{figurePath()}}.}
 
@@ -55,6 +62,9 @@ on as many pages as needed, \code{nrow} per page.
 Figures are grouped by their object name in \code{outputs(sim)}, with the save time
 removed from its end (e.g., \code{vegAttr_Biomass_year_2030} and
 \code{vegAttr_Biomass_year_2040} are both \code{vegAttr_Biomass}).
+
+Each time-series row is labelled on its left with its figure name; see
+\code{rowLabels} to rename them or leave them out.
 
 The pages are saved as \code{.png} files and added to \code{outputs(sim)}. Pages from an
 earlier call are not included in a later one.
