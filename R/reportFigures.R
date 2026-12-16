@@ -1,0 +1,144 @@
+#' Arrange the figures saved during a simulation into report pages
+#'
+#' Every figure that [Plots()] saves is recorded in `outputs(sim)`, with the
+#' simulation time it was saved at. `reportFigures()` reads that record and
+#' arranges the `.png` files on a few pages, so the figures from a whole run can
+#' be looked at together:
+#'
+#' * A figure saved at more than one time (e.g., a map every 10 years) is a time
+#'   series. Each time series gets a row, with one column per save time. Rows go
+#'   on as many pages as needed, `nrow` per page.
+#' * A figure saved once goes on pages of `nrow` by `ncol` panels.
+#'
+#' Figures are grouped by their object name in `outputs(sim)`, with the save time
+#' removed from its end (e.g., `vegAttr_Biomass_year_2030` and
+#' `vegAttr_Biomass_year_2040` are both `vegAttr_Biomass`).
+#'
+#' The pages are saved as `.png` files and added to `outputs(sim)`. Pages from an
+#' earlier call are not included in a later one.
+#'
+#' @param sim A `simList`, usually at the end of [spades()].
+#' @param figures Optional character vector of regular expressions. Only figures
+#'   whose names match one of them are included, in the order of the patterns.
+#'   `NULL` (the default) includes every figure, in the order they were saved.
+#' @param path The folder for the pages. Defaults to [figurePath()].
+#' @param ncol Number of columns on pages of figures saved once.
+#' @param nrow Number of rows per page.
+#' @param panelSize Width and height of each panel, in inches.
+#' @param res Resolution of the pages, in pixels per inch.
+#' @param prefix Start of the page file names.
+#'
+#' @return The `simList`, with the pages added to `outputs(sim)`. The page files
+#'   are also in the attribute `"files"`.
+#'
+#' @export
+#' @seealso [Plots()], [outputs()], [figurePath()]
+#' @examples
+#' \donttest{
+#' if (requireNamespace("png", quietly = TRUE)) {
+#'   tmp <- tempfile()
+#'   sim <- simInit(times = list(start = 1, end = 2), paths = list(outputPath = tmp))
+#'   for (t in 1:2) {
+#'     f <- file.path(tmp, paste0("map_year_", t, ".png"))
+#'     png(f); image(matrix(runif(100) * t, 10)); dev.off()
+#'     outputs(sim) <- outputsAppend(outputs(sim), saveTime = t,
+#'                                   objectName = paste0("map_year_", t), file = f)
+#'   }
+#'   sim <- reportFigures(sim)
+#'   attr(sim, "files")
+#'   unlink(tmp, recursive = TRUE)
+#' }
+#' }
+reportFigures <- function(sim, figures = NULL, path = figurePath(sim), ncol = 3, nrow = 4,
+                          panelSize = 4, res = 150, prefix = "reportFigures") {
+  if (!requireNamespace("png", quietly = TRUE))
+    stop("reportFigures() needs the png package: install.packages('png')")
+
+  figs <- as.data.frame(outputs(sim))
+  figs <- figs[grepl("\\.png$", figs$file, ignore.case = TRUE) & file.exists(figs$file) &
+                 !startsWith(basename(figs$file), prefix), ]
+  figs$saveTime <- as.numeric(figs$saveTime)
+  noName <- is.na(figs$objectName)
+  figs$objectName[noName] <- tools::file_path_sans_ext(basename(figs$file[noName]))
+  figs$figure <- .figureName(figs$objectName, figs$saveTime)
+
+  themes <- unique(figs$figure)
+  if (!is.null(figures)) {
+    themes <- unique(unlist(lapply(figures, grep, x = themes, value = TRUE)))
+  }
+
+  files <- character(0)
+  if (length(themes)) {
+    nTimes <- vapply(themes, function(x) length(unique(figs$saveTime[figs$figure == x])), 1L)
+    series <- themes[nTimes > 1]
+    once <- themes[nTimes == 1]
+    checkPath(path, create = TRUE)
+
+    if (length(series)) {
+      times <- sort(unique(figs$saveTime[figs$figure %in% series]))
+      panels <- t(vapply(series, function(x) {       # one row per time series
+        vapply(times, function(tm) {
+          f <- figs$file[figs$figure == x & figs$saveTime == tm]
+          if (length(f)) f[length(f)] else NA_character_
+        }, "")
+      }, character(length(times))))
+      pages <- split(seq_along(series), ceiling(seq_along(series) / nrow))
+      for (p in seq_along(pages)) {
+        f <- file.path(path, paste0(prefix, "_timeSeries_", p, ".png"))
+        .reportPage(as.vector(t(panels[pages[[p]], , drop = FALSE])), length(pages[[p]]),
+                    length(times), f, panelSize, res)
+        files <- c(files, f)
+      }
+    }
+
+    if (length(once)) {
+      onceFiles <- vapply(once, function(x) {
+        f <- figs$file[figs$figure == x]
+        f[length(f)]
+      }, "")
+      pages <- split(seq_along(onceFiles), ceiling(seq_along(onceFiles) / (nrow * ncol)))
+      for (p in seq_along(pages)) {
+        f <- file.path(path, paste0(prefix, "_", p, ".png"))
+        n <- length(pages[[p]])
+        .reportPage(onceFiles[pages[[p]]], ceiling(n / ncol), min(n, ncol), f, panelSize, res)
+        files <- c(files, f)
+      }
+    }
+  }
+
+  if (length(files)) {
+    sim@outputs <- outputsAppend(sim@outputs, saveTime = time(sim),
+                                  objectName = tools::file_path_sans_ext(basename(files)),
+                                  file = files, fun = "grDevices::png")
+    message("Saved report page", if (length(files) > 1) "s", ":\n  ",
+            paste(files, collapse = "\n  "))
+  } else {
+    message("reportFigures: no saved .png figures to arrange")
+  }
+  attr(sim, "files") <- files
+  invisible(sim)
+}
+
+## Name of a figure without its save time at the end, e.g. "map_year_2030" -> "map"
+.figureName <- function(objectName, saveTime) {
+  vapply(seq_along(objectName), function(i) {
+    sub(paste0("([_. -]*(year|time))?[_. -]*(?<![0-9])0*",
+               format(saveTime[i], scientific = FALSE), "$"),
+        "", objectName[i], perl = TRUE)
+  }, "")
+}
+
+## Draw png files on one page, row by row; NA leaves a panel empty
+.reportPage <- function(files, nrow, ncol, file, panelSize, res) {
+  grDevices::png(file, width = panelSize * ncol, height = panelSize * nrow, units = "in", res = res)
+  on.exit(grDevices::dev.off())
+  grid::grid.newpage()
+  grid::pushViewport(grid::viewport(layout = grid::grid.layout(nrow, ncol)))
+  for (i in seq_along(files)) {
+    if (is.na(files[i])) next
+    grid::grid.raster(png::readPNG(files[i]),
+                      vp = grid::viewport(layout.pos.row = (i - 1) %/% ncol + 1,
+                                          layout.pos.col = (i - 1) %% ncol + 1))
+  }
+  invisible(file)
+}
