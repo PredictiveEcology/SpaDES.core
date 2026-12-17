@@ -27,10 +27,12 @@
 #'   whose names match one of them are included, in the order of the patterns.
 #'   `NULL` (the default) includes every figure, in the order they were saved.
 #' @param rowLabels Labels for the time-series rows. `TRUE` (the default) labels
-#'   each row with its figure name; `FALSE` leaves them out. A named character
+#'   each row with its figure name, without the prefix all rows share (e.g.
+#'   `vegAttr_`); `FALSE` leaves them out. A named character
 #'   vector renames rows: `c(Biomass = "Aboveground biomass")`. Each name is
 #'   matched to the figure names exactly or, if none matches exactly, as a
-#'   regular expression; rows not matched keep their figure name.
+#'   regular expression; rows not matched keep their figure name
+#'   (without the shared prefix).
 #' @param path The folder for the pages. Defaults to [figurePath()].
 #' @param ncol Number of columns on pages of figures saved once.
 #' @param nrow Number of rows per page.
@@ -152,10 +154,21 @@ reportFigures <- function(sim, figures = NULL, rowLabels = TRUE, path = figurePa
   }, "")
 }
 
-## Row labels: figure names, renamed by a named vector (exact names first, then patterns)
+## Row labels: figure names without the prefix they all share (up to its last
+## separator), renamed by a named vector (exact names first, then patterns) matched
+## against the original names
 .rowLabels <- function(series, rowLabels) {
   if (isFALSE(rowLabels)) return(NULL)
   labels <- series
+  if (length(series) > 1) {
+    chars <- strsplit(series, "")
+    n <- min(lengths(chars))
+    same <- vapply(seq_len(n), function(i) length(unique(vapply(chars, `[`, "", i))) == 1L, logical(1))
+    common <- chars[[1]][seq_len(if (all(same)) n else which(!same)[1] - 1L)]
+    sep <- which(common %in% c("_", ".", "-", " "))
+    if (length(sep) && all(nchar(series) > max(sep)))
+      labels <- substring(series, max(sep) + 1L)
+  }
   if (is.character(rowLabels) && length(rowLabels)) {
     if (is.null(names(rowLabels)) || any(!nzchar(names(rowLabels))))
       stop("rowLabels must be TRUE, FALSE, or a named character vector, ",

@@ -25,10 +25,12 @@ whose names match one of them are included, in the order of the patterns.
 \code{NULL} (the default) includes every figure, in the order they were saved.}
 
 \item{rowLabels}{Labels for the time-series rows. \code{TRUE} (the default) labels
-each row with its figure name; \code{FALSE} leaves them out. A named character
+each row with its figure name, without the prefix all rows share (e.g.
+\code{vegAttr_}); \code{FALSE} leaves them out. A named character
 vector renames rows: \code{c(Biomass = "Aboveground biomass")}. Each name is
 matched to the figure names exactly or, if none matches exactly, as a
-regular expression; rows not matched keep their figure name.}
+regular expression; rows not matched keep their figure name
+(without the shared prefix).}
 
 \item{path}{The folder for the pages. Defaults to \code{\link[=figurePath]{figurePath()}}.}
 

@@ -8,6 +8,8 @@
 
 * A user can give a module a different `sourceURL` without editing it, with the new `sourceURL()`: `simInit(objects = list(ecoregionLayer = sourceURL("https://...")))` replaces the `sourceURL` in the `expectsInput()` of every module that expects `ecoregionLayer`, so `extractURL()` returns it (#239). Such an element is not put in the `simList` as an object; a name no module expects gives a warning. A changed URL is in the cache key, so a cached `.inputObjects` re-runs. `extractURL()` now reads the parsed metadata instead of re-reading the module file.
 
+* `reportFigures()` row labels (`rowLabels = TRUE`) now drop the prefix all the rows share, e.g. `vegAttr_` (cut after its last `_`, `.`, `-` or space); a named `rowLabels` still matches the full figure names.
+
 ## Bug fixes
 
 * Reading an entry's tags for event chaining no longer waits for other readers: it takes the tag lock shared, not exclusive. With `reproducible` 3.3.0.9004 a cache hit also no longer grows the entry's tag file, so on a shared cluster jobs no longer wait minutes for the lock of a much reused entry.

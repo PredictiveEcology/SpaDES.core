@@ -95,6 +95,22 @@ test_that(".rowLabels renames rows by exact name, then by pattern", {
                    c("vegAttr_Biomass", "Net growth", "Biomass"))
 })
 
+test_that(".rowLabels drops the prefix all rows share", {
+  series <- c("vegAttr_Biomass", "vegAttr_ANPP", "vegAttr_Leading vegetation")
+  stripped <- c("Biomass", "ANPP", "Leading vegetation")
+  expect_identical(.rowLabels(series, TRUE), stripped)                    # (a)
+  expect_identical(.rowLabels("vegAttr_Biomass", TRUE), "vegAttr_Biomass") # (b)
+  expect_identical(.rowLabels(c("abcX", "abcY"), TRUE), c("abcX", "abcY")) # (c) no separator
+  expect_identical(.rowLabels(c("veg_a", "vegetation_b"), TRUE), c("veg_a", "vegetation_b")) # partial word
+  expect_identical(.rowLabels(c("a_", "a_b"), TRUE), c("a_", "a_b"))     # would leave empty labels
+  # (d) names match the original series; unmatched rows get the stripped name
+  expect_identical(.rowLabels(series, c(Biomass = "Aboveground biomass")),
+                   c("Aboveground biomass", "ANPP", "Leading vegetation"))
+  expect_identical(.rowLabels(series, c("vegAttr_ANPP" = "Net growth")),
+                   c("Biomass", "Net growth", "Leading vegetation"))
+  expect_null(.rowLabels(series, FALSE))                                   # (e)
+})
+
 test_that("reportFigures removes its earlier pages, or stops with overwrite = FALSE", {
   skip_if_not_installed("png")
   testInit()
