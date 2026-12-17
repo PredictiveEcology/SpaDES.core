@@ -268,7 +268,7 @@ setMethod(
       .robustDigest(slot(object, x), algo = algo)
     })
     dependsFirst <- obj[["depends"]] <- list()
-    if (!isTRUE(all(sapply(object@depends@dependencies, is.null)))) {
+    if (length(.moduleDepsList(object))) {
       # NOTE: "parameters" is intentionally excluded. The parameter *definition*
       # table (`defineParameter` defaults/min/max/class) is metadata, not a
       # computation input -- the resolved parameter *values* are digested separately

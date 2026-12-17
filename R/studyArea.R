@@ -144,7 +144,7 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
 }
 
 .studyAreaNeedsFromSim <- function(sim) {
-  deps <- sim@depends@dependencies
+  deps <- .moduleDepsList(sim)
   mods <- vapply(deps, function(d) d@name, character(1))
   decl <- vapply(mods, function(m) ".studyAreaExpectsBuffer" %in% names(sim@params[[m]]), logical(1))
   bufs <- vapply(mods, function(m) .studyAreaBufferValue(sim@params[[m]][[".studyAreaExpectsBuffer"]], m),
@@ -288,7 +288,7 @@ studyAreaBuffer <- function(modules, path = getOption("spades.modulePath"), para
   if (hasSAR && !hasSA) {
     ## the user turned automatic creation off: studyArea is left to them or the modules
     if (!isTRUE(getOption("spades.studyAreaFromReporting", TRUE))) return(objects)
-    makers <- Filter(function(d) "studyArea" %in% d@outputObjects[["objectName"]], sim@depends@dependencies)
+    makers <- Filter(function(d) "studyArea" %in% d@outputObjects[["objectName"]], .moduleDepsList(sim))
     makers <- vapply(makers, function(d) d@name, character(1))
     ## no module declares a buffer: an existing project, which this leaves as it was, silently
     if (!length(makers) && !any(needs[["declared"]])) return(objects)

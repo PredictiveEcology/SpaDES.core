@@ -780,14 +780,15 @@ setGeneric("parameters", function(sim, asDF = FALSE) {
 setMethod("parameters",
           signature = "simList",
           definition = function(sim, asDF) {
-            if (any(!unlist(lapply(sim@depends@dependencies, is.null)))) {
+            deps <- .moduleDepsList(sim)
+            if (length(deps)) {
               if (asDF) {
-                tmp <- lapply(sim@depends@dependencies, function(x) {
+                tmp <- lapply(deps, function(x) {
                   out <- x@parameters
                 })
                 tmp <- do.call(rbind, tmp)
               } else {
-                tmp <- lapply(sim@depends@dependencies, function(x) {
+                tmp <- lapply(deps, function(x) {
                   out <- lapply(seq_len(NROW(x@parameters)),
                                 function(y) x@parameters[y, -1])
                   names(out) <- x@parameters$paramName
@@ -2550,20 +2551,14 @@ setMethod(
   "timeunits",
   signature = "simList",
   definition = function(x) {
-    isNonParent <- !unlist(lapply(x@depends@dependencies, function(y) {
-      if (!is.null(y)) {
-        length(y@childModules) > 0
-      } else {
-        FALSE
-      }
-    }))
-    if (all(unlist(lapply(x@depends@dependencies[isNonParent], is.null)))) {
+    deps <- Filter(function(y) !length(y@childModules), .moduleDepsList(x))
+    if (!length(deps)) {
       timestepUnits <- NULL
     } else {
-      timestepUnits <- lapply(x@depends@dependencies[isNonParent], function(y) {
+      timestepUnits <- lapply(deps, function(y) {
         y@timeunit
       })
-      names(timestepUnits) <- unlist(lapply(x@depends@dependencies[isNonParent], function(y) {
+      names(timestepUnits) <- unlist(lapply(deps, function(y) {
         y@name
       }))
     }

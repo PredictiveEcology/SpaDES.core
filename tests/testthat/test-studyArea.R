@@ -407,3 +407,15 @@ test_that("simInit keeps a studyArea that comes through inputs or alreadyRun", {
   expect_null(attr(sim$studyArea, "buffer"))
   expect_equal(sum(terra::expanse(sim$studyArea)), sum(terra::expanse(mine)), tolerance = 1e-6)
 })
+
+test_that("simInit with no modules accepts studyAreaReporting and studyArea", {
+  ## simInit() with no modules leaves sim@depends@dependencies as list(NULL)
+  testInit("terra")
+  sar <- saSquare()
+  sim <- simInit(objects = list(studyAreaReporting = sar))
+  expect_true(is(sim, "simList"))
+  expect_null(sim$studyArea)
+  expect_true(is(simInit(objects = list(studyArea = sar)), "simList"))
+  expect_no_warning(sim <- simInit(objects = list(studyArea = sar, studyAreaReporting = sar)))
+  expect_true(is(sim, "simList"))
+})
