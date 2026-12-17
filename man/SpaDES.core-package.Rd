@@ -240,6 +240,7 @@ runtime whether to render to screen, a PNG file, or no output at all.
 \tabular{ll}{
 \code{\link[=Plots]{Plots()}} \tab Module-friendly wrapper for any plotting function.\cr
 \code{\link[=anyPlotting]{anyPlotting()}} \tab \code{TRUE} if the current \code{.plots} setting will produce any output.\cr
+\code{\link[=reportFigures]{reportFigures()}} \tab After a run, arrange the figures \code{Plots()} saved on report pages.\cr
 }
 }
 
