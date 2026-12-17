@@ -188,3 +188,64 @@ test_that("setPaths(): terraPath and rasterPath defaults follow a new scratchPat
   expect_equal(normPath(terra::terraOptions(print = FALSE)$tempdir),
                normPath(file.path(newScratch, "terra")))
 })
+
+test_that("projectPath, packagePath and other named paths are kept; near-misses are errors", {
+  testInit()
+  oldPaths <- getPaths()[SpaDES.core:::spPaths]
+  oldOpts <- SpaDES.core:::.pathsOptsExtra()
+  options(spades.projectPath = NULL, spades.packagePath = NULL, spades.otherPaths = NULL)
+  on.exit({
+    do.call(setPaths, append(oldPaths, list(silent = TRUE)))
+    options(oldOpts)
+  }, add = TRUE)
+
+  ## not set: left out, not guessed
+  expect_false(any(c("projectPath", "packagePath") %in% names(getPaths())))
+
+  proj <- file.path(tmpdir, "proj")
+  pkgs <- file.path(tmpdir, "pkgs")
+  figs <- file.path(tmpdir, "figs")
+  setPaths(projectPath = proj, packagePath = pkgs, figurePath = figs, silent = TRUE)
+  p <- getPaths()
+  expect_equal(p$projectPath, normPath(proj))
+  expect_equal(p$packagePath, normPath(pkgs))
+  expect_equal(p$figurePath, normPath(figs))
+  expect_true(dir.exists(proj))
+  expect_false(dir.exists(pkgs)) # a library: not SpaDES.core's to create
+  expect_false(dir.exists(figs))
+
+  ## near-misses of a known name are errors, with the likely name
+  expect_error(setPaths(innputPath = tmpdir, silent = TRUE), "did you mean `inputPath`")
+  expect_error(setPaths(cachepath = tmpdir, silent = TRUE), "did you mean `cachePath`")
+  expect_error(setPaths(tmpdir, tmpdir, tmpdir, tmpdir, tmpdir, tmpdir, tmpdir, tmpdir, tmpdir,
+                        tmpdir, silent = TRUE), "must be named")
+
+  ## simInit: all named paths end up in the simList; abbreviations of known names still work;
+  ## the options are back as they were afterwards
+  options(spades.projectPath = NULL, spades.packagePath = NULL, spades.otherPaths = NULL)
+  mySim <- simInit(paths = list(projectPath = proj, packagePath = pkgs, figurePath = figs,
+                                output = file.path(tmpdir, "outs")))
+  expect_equal(paths(mySim)$projectPath, normPath(proj))
+  expect_equal(paths(mySim)$packagePath, normPath(pkgs))
+  expect_equal(normPath(paths(mySim)$figurePath), normPath(figs))
+  expect_equal(normPath(outputPath(mySim)), normPath(file.path(tmpdir, "outs")))
+  expect_null(getOption("spades.projectPath"))
+  expect_null(getOption("spades.otherPaths"))
+  expect_false(dir.exists(pkgs))
+  expect_error(simInit(paths = list(outptPath = tmpdir)), "did you mean `outputPath`")
+
+  ## paths<- by name, unnamed ones fill the built-in paths in order
+  paths(mySim) <- list(dataPath = figs, tmpdir)
+  expect_equal(paths(mySim)$dataPath, figs)
+  expect_equal(cachePath(mySim), tmpdir)
+  expect_error(paths(mySim) <- list(modulPath = tmpdir), "did you mean `modulePath`")
+
+  ## a saved simList re-roots projectPath, like the other project paths
+  f <- file.path(proj, "sim.qs2")
+  suppressMessages(saveSimList(mySim, f, projectPath = proj, files = FALSE))
+  proj2 <- file.path(tmpdir, "proj2")
+  dir.create(proj2)
+  file.copy(f, proj2)
+  sim2 <- suppressMessages(loadSimList(file.path(proj2, "sim.qs2"), projectPath = proj2))
+  expect_equal(normPath(paths(sim2)$projectPath), normPath(proj2))
+})

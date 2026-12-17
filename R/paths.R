@@ -1,6 +1,9 @@
 corePaths <- c("modulePath", "cachePath", "inputPath", "outputPath")
 tmpPaths <- c("rasterPath", "scratchPath", "terraPath")
 spPaths <- c(corePaths, tmpPaths)
+## named paths that SpaDES.core keeps but does not use itself (e.g., set by SpaDES.project)
+projPaths <- c("projectPath", "packagePath")
+knownPaths <- c(spPaths, projPaths)
 
 #' Get and set default working directories
 #'
@@ -44,6 +47,20 @@ spPaths <- c(corePaths, tmpPaths)
 #'                   so be sure to monitor this directory and remove unnecessary temp files
 #'                   that may contribute to excessive disk usage.
 #'
+#' @param projectPath The project's top folder, e.g., as set by `SpaDES.project::setupProject()`.
+#'                    If not specified, defaults to `getOption("spades.projectPath")`;
+#'                    if that is `NULL`, it is left out.
+#'
+#' @param packagePath The R package library (or libraries) of the project, e.g., as set by
+#'                    `SpaDES.project::setupProject()`. If not specified, defaults to
+#'                    `getOption("spades.packagePath")`; if that is `NULL`, it is left out.
+#'                    `setPaths()` neither creates it nor changes [.libPaths()].
+#'
+#' @param ... Other named paths, e.g., `figurePath = "figures"`. Any name is allowed, except
+#'            one within 2 letters of a path name above (e.g., `innputPath`), which is an error.
+#'            They are kept in `getOption("spades.otherPaths")` and returned by
+#'            `getPaths()` and [paths()]; SpaDES.core does not create or use them.
+#'
 #' @return `getPaths` returns a named list of the user's default working directories.
 #' `setPaths` is invoked for the side effect of setting these directories.
 #'
@@ -63,6 +80,10 @@ spPaths <- c(corePaths, tmpPaths)
 #' setPaths(modulePath = file.path(tempdir(), "modules"))
 #' setPaths(outputPath = file.path(tempdir(), "outputs"))
 #' setPaths(scratchPath = file.path(tempdir(), "scratch"))
+#'
+#' ## a project's top folder, and any other named path
+#' setPaths(projectPath = file.path(tempdir(), "myProject"),
+#'          figurePath = file.path(tempdir(), "myProject", "figures"))
 #'
 #' # NOTE: on loading and attaching SpaDES.core,
 #' # an active binding is made to "Paths"
@@ -89,8 +110,39 @@ spPaths <- c(corePaths, tmpPaths)
     outputPath = getOption("spades.outputPath"), # nolint
     rasterPath = file.path(getOption("spades.scratchPath"), "raster"), # nolint
     scratchPath = getOption("spades.scratchPath"), # nolint
-    terraPath = file.path(getOption("spades.scratchPath"), "terra") # nolint
-  )
+    terraPath = file.path(getOption("spades.scratchPath"), "terra"), # nolint
+    projectPath = getOption("spades.projectPath"),
+    packagePath = getOption("spades.packagePath")
+  ) |> append(getOption("spades.otherPaths")) |> Filter(f = Negate(is.null))
+}
+
+## The options that hold the paths beyond the 7 built-in ones, so a caller can restore them
+.pathsOptsExtra <- function() {
+  nms <- c("spades.projectPath", "spades.packagePath", "spades.otherPaths")
+  lapply(setNames(nm = nms), getOption)
+}
+
+## Path names as given (exact or a unique abbreviation of a known path name) -> full names.
+## A name that is not a known path but is within 2 letters of one is an error (a typo).
+.resolvePathNames <- function(nms) {
+  pm <- pmatch(nms, knownPaths, duplicates.ok = TRUE)
+  nms[!is.na(pm)] <- knownPaths[pm[!is.na(pm)]]
+  .stopIfPathTypo(nms[is.na(pm)])
+  nms
+}
+
+.stopIfPathTypo <- function(nms) {
+  if (!length(nms)) return(invisible())
+  d <- adist(nms, knownPaths, ignore.case = TRUE)
+  near <- apply(d <= 2, 1, any)
+  if (any(near)) {
+    closest <- knownPaths[apply(d[near, , drop = FALSE], 1, which.min)]
+    stop(paste0("`", nms[near], "` is not a path name; did you mean `", closest, "`?",
+                collapse = "\n"),
+         "\nOther path names are allowed, but not within 2 letters of ",
+         "one of: ", paste(knownPaths, collapse = ", "), call. = FALSE)
+  }
+  invisible()
 }
 
 # Resolve the cache path, falling back to a session-temp default.
@@ -123,9 +175,21 @@ Paths <- .paths()
 #'
 #' @export
 #' @importFrom reproducible checkPath
+#' @importFrom utils adist
 #' @rdname setPaths
 setPaths <- function(cachePath, inputPath, modulePath, outputPath, rasterPath, scratchPath,
-                     terraPath, silent = FALSE) {
+                     terraPath, projectPath, packagePath, ..., silent = FALSE) {
+  otherPaths <- list(...)
+  if (length(otherPaths)) {
+    if (is.null(names(otherPaths)) || !all(nzchar(names(otherPaths))))
+      stop("every path passed to setPaths() must be named", call. = FALSE)
+    .stopIfPathTypo(names(otherPaths))
+    otherPaths <- lapply(otherPaths, normPath)
+  }
+  if (!missing(projectPath) && !is.null(projectPath))
+    projectPath <- normPath(checkPath(projectPath, create = TRUE))
+  if (!missing(packagePath) && !is.null(packagePath))
+    packagePath <- normPath(packagePath)
   defaults <- list(
     CP = FALSE,
     IP = FALSE,
@@ -167,7 +231,8 @@ setPaths <- function(cachePath, inputPath, modulePath, outputPath, rasterPath, s
     defaults$TP <- TRUE
   }
 
-  allDefault <- all(unlist(defaults))
+  allDefault <- all(unlist(defaults)) && missing(projectPath) && missing(packagePath) &&
+    !length(otherPaths)
 
   originalPaths <- .paths()
   newPaths <- lapply(
@@ -195,6 +260,10 @@ setPaths <- function(cachePath, inputPath, modulePath, outputPath, rasterPath, s
     spades.outputPath = outputPath,
     spades.scratchPath = scratchPath
   )
+  if (!missing(projectPath)) options(spades.projectPath = projectPath)
+  if (!missing(packagePath)) options(spades.packagePath = packagePath)
+  if (length(otherPaths))
+    options(spades.otherPaths = modifyList(as.list(getOption("spades.otherPaths")), otherPaths))
 
   if (requireNamespace("terra", quietly = TRUE)) {
     terra::terraOptions(tempdir = terraPath)
@@ -217,6 +286,12 @@ setPaths <- function(cachePath, inputPath, modulePath, outputPath, rasterPath, s
         if (!defaults$OP) paste0("    spades.outputPath = '", normPath(outputPath), "'\n"),
         if (!defaults$MP) paste0("    spades.modulePath = '", modPaths, "'\n"),
         if (!defaults$SP) paste0("    spades.scratchPath = '", normPath(scratchPath), "'\n"),
+        if (!missing(projectPath) && !is.null(projectPath))
+          paste0("    spades.projectPath = '", projectPath, "'\n"),
+        if (!missing(packagePath) && !is.null(packagePath))
+          paste0("    spades.packagePath = c('", paste(packagePath, collapse = "', '"), "')\n"),
+        if (length(otherPaths))
+          paste0("    spades.otherPaths: ", paste(names(otherPaths), collapse = ", "), "\n"),
         "  )"
       )
     }

@@ -21,6 +21,9 @@ setPaths(
   rasterPath,
   scratchPath,
   terraPath,
+  projectPath,
+  packagePath,
+  ...,
   silent = FALSE
 )
 }
@@ -61,6 +64,20 @@ given in the same call, else \code{getOption("spades.scratchPath")}.
 so be sure to monitor this directory and remove unnecessary temp files
 that may contribute to excessive disk usage.}
 
+\item{projectPath}{The project's top folder, e.g., as set by \code{SpaDES.project::setupProject()}.
+If not specified, defaults to \code{getOption("spades.projectPath")};
+if that is \code{NULL}, it is left out.}
+
+\item{packagePath}{The R package library (or libraries) of the project, e.g., as set by
+\code{SpaDES.project::setupProject()}. If not specified, defaults to
+\code{getOption("spades.packagePath")}; if that is \code{NULL}, it is left out.
+\code{setPaths()} neither creates it nor changes \code{\link[=.libPaths]{.libPaths()}}.}
+
+\item{...}{Other named paths, e.g., \code{figurePath = "figures"}. Any name is allowed, except
+one within 2 letters of a path name above (e.g., \code{innputPath}), which is an error.
+They are kept in \code{getOption("spades.otherPaths")} and returned by
+\code{getPaths()} and \code{\link[=paths]{paths()}}; SpaDES.core does not create or use them.}
+
 \item{silent}{Logical. Should the messaging occur.}
 }
 \value{
@@ -82,6 +99,10 @@ setPaths(inputPath = file.path(tempdir(), "inputs"))
 setPaths(modulePath = file.path(tempdir(), "modules"))
 setPaths(outputPath = file.path(tempdir(), "outputs"))
 setPaths(scratchPath = file.path(tempdir(), "scratch"))
+
+## a project's top folder, and any other named path
+setPaths(projectPath = file.path(tempdir(), "myProject"),
+         figurePath = file.path(tempdir(), "myProject", "figures"))
 
 # NOTE: on loading and attaching SpaDES.core,
 # an active binding is made to "Paths"

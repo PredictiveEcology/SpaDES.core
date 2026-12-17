@@ -157,6 +157,10 @@ If no paths are specified, the defaults are as follows:
 \item \code{scratchPath}: \code{getOption("spades.scratchPath")};
 \item \code{terraPath}: \code{file.path(getOption("spades.scratchPath"), "terra")}
 }
+
+A \code{simList} also keeps \code{projectPath} and \code{packagePath} (see \code{\link[=setPaths]{setPaths()}}) when they are
+set, and any other named path (e.g., \code{figurePath}). SpaDES.core does not use these itself.
+A name within 2 letters of a known path name (e.g., \code{innputPath}) is an error.
 }
 \seealso{
 \link{SpaDES.core-package}, specifically the section 1.2.4 on Simulation Paths.
