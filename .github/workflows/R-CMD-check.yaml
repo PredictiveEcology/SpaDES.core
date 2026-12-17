@@ -16,6 +16,8 @@ jobs:
     uses: PredictiveEcology/actions/.github/workflows/R-CMD-check.yaml@main
     secrets: inherit
     with:
+      # A Depends-on: PR's floor may name its version (or the post-merge bump); solve against it
+      depends-on-virtual-bump: true
       # A merge into development runs only ubuntu-latest (release): the code already
       # passed the full matrix on its pull request. Saves runners.
       reduced-matrix-on-push-to: development
