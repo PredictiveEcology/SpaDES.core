@@ -380,7 +380,7 @@ setMethod(".depsLoadOrder",
             # only works if simGraph is acyclic!
             doTopoSort <- TRUE
 
-            if (!is.null(sim@depends@dependencies[[1]])) {
+            if (length(.moduleDepsList(sim))) {
               loadOrdersInMetaData <- Map(mod = sim@depends@dependencies, function(mod) {
                 if (length(mod@loadOrder)) mod@loadOrder else NULL})
               loadOrdersInMetaData <- loadOrdersInMetaData[!vapply(loadOrdersInMetaData, is.null, FUN.VALUE = logical(1))]

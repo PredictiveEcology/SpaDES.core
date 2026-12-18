@@ -1253,7 +1253,8 @@ relativizePaths <- function(paths, projectPath = NULL) {
   ## elsewhere, say) therefore came back pointing at a directory that never
   ## existed, and its file-backed objects loaded as NULL. path_rel gives
   ## "../outs", which round-trips. For paths under projectPath the two agree.
-  p[corePaths] <- sapply(p[corePaths], function(x)
+  rel <- intersect(c(corePaths, "projectPath"), names(p))
+  p[rel] <- sapply(p[rel], function(x)
     as.character(fs::path_rel(x, start = projectPath)))
   p[tmpPaths] <- makeRelative(p[tmpPaths], p[["scratchPath"]])
 
@@ -1264,7 +1265,8 @@ relativizePaths <- function(paths, projectPath = NULL) {
 #' @importFrom fs path_abs
 absolutizePaths <- function(paths, projectPath, tempdir = tempdir()) {
   p <- paths
-  p[corePaths] <- sapply(paths[corePaths], fs::path_abs, start = projectPath)
+  rel <- intersect(c(corePaths, "projectPath"), names(p))
+  p[rel] <- sapply(paths[rel], fs::path_abs, start = projectPath)
   p[tmpPaths] <- sapply(paths[tmpPaths], fs::path_abs, start = tempdir)
   lapply(p, normPath)
 }

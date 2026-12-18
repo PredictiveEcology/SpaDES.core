@@ -146,8 +146,8 @@ utils::globalVariables(c(".", "Package", "hasVersionSpec"))
 #'                the `sourceURL` in the `expectsInput()` of every module that expects
 #'                `ecoregionLayer`, and the module gets the object itself as usual.
 #'
-#' @param paths  An optional named list with up to 4 named elements,
-#' `modulePath`, `inputPath`, `outputPath`, and `cachePath`.
+#' @param paths  An optional named list of paths, e.g., `modulePath`, `inputPath`,
+#' `outputPath`, `cachePath`, `projectPath`, or any other named path (see [setPaths()]).
 #' See details. NOTE: Experimental feature now allows for multiple `modulePath`s
 #' to be specified in a character vector. The modules will be searched for sequentially
 #' in the first `modulePath`, then if it doesn't find it, in the second etc.
@@ -479,7 +479,11 @@ setMethod(
       message("Elapsed time for simInit: ", format(dt, format = "auto"))
     }, add = TRUE)
 
-    paths <- lapply(paths, function(p) {
+    ## create the folders of the built-in paths (and of unnamed ones, which fill them); not of
+    ## packagePath or of other named paths, which SpaDES.core does not use
+    toCreate <- if (is.null(names(paths))) rep(TRUE, length(paths)) else
+      !nzchar(names(paths)) | !is.na(pmatch(names(paths), c(spPaths, "projectPath"), duplicates.ok = TRUE))
+    paths[toCreate] <- lapply(paths[toCreate], function(p) {
       checkPath(p, create = TRUE)
     })
 
@@ -560,11 +564,13 @@ setMethod(
     on.exit(rm(".parsedFiles", envir = sim@.xData), add = TRUE)
 
     # paths
-    oldGetPaths <- .paths()
+    oldGetPaths <- .paths()[spPaths]
+    oldPathsOpts <- .pathsOptsExtra()
 
     do.call(setPaths, modifyList(paths, list(silent = verbose <= 0)))
     on.exit({
       do.call(setPaths, append(list(silent = TRUE), oldGetPaths))
+      options(oldPathsOpts)
     }, add = TRUE)
     paths(sim) <- paths #paths accessor does important stuff
 
@@ -2366,7 +2372,7 @@ resolveDepsRunInitIfPoss <- function(sim, modules, paths, params, objects, input
 }
 
 updateParamsFromGlobals <- function(sim, dontUseGlobals = list(), verbose = getOption("reproducible.verbose")) {
-  deps <- Filter(Negate(is.null), sim@depends@dependencies)
+  deps <- .moduleDepsList(sim)
   if (!length(deps)) return(sim)
   modDefaultParams <- Map(mod = deps, function(mod) mod@parameters$paramName)
   sim@params <- updateParamsSlotFromGlobals(sim@params, dontUseGlobals = dontUseGlobals,

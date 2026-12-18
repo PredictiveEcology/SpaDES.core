@@ -511,6 +511,7 @@ importFrom(tools,
   file_path_sans_ext
 )
 importFrom(utils,
+  adist,
   as.person,
   capture.output,
   compareVersion,

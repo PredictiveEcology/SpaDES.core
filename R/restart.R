@@ -893,7 +893,7 @@ First <- function(...) {
   }
 
   sim@paths <- Map(p = paths(sim), n = names(paths(sim)), function(p,n) {
-    if (!dir.exists(p)) {
+    if (n %in% c(spPaths, "projectPath") && !dir.exists(p)) {
       newPath <- file.path(tempdir(), n)
       checkPath(newPath, create = TRUE)
       sim@paths[[n]] <- newPath

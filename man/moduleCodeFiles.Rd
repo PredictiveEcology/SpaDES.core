@@ -7,8 +7,8 @@
 moduleCodeFiles(paths, modules, childModules = FALSE, nonR = FALSE)
 }
 \arguments{
-\item{paths}{An optional named list with up to 4 named elements,
-\code{modulePath}, \code{inputPath}, \code{outputPath}, and \code{cachePath}.
+\item{paths}{An optional named list of paths, e.g., \code{modulePath}, \code{inputPath},
+\code{outputPath}, \code{cachePath}, \code{projectPath}, or any other named path (see \code{\link[=setPaths]{setPaths()}}).
 See details. NOTE: Experimental feature now allows for multiple \code{modulePath}s
 to be specified in a character vector. The modules will be searched for sequentially
 in the first \code{modulePath}, then if it doesn't find it, in the second etc.}

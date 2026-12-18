@@ -780,14 +780,15 @@ setGeneric("parameters", function(sim, asDF = FALSE) {
 setMethod("parameters",
           signature = "simList",
           definition = function(sim, asDF) {
-            if (any(!unlist(lapply(sim@depends@dependencies, is.null)))) {
+            deps <- .moduleDepsList(sim)
+            if (length(deps)) {
               if (asDF) {
-                tmp <- lapply(sim@depends@dependencies, function(x) {
+                tmp <- lapply(deps, function(x) {
                   out <- x@parameters
                 })
                 tmp <- do.call(rbind, tmp)
               } else {
-                tmp <- lapply(sim@depends@dependencies, function(x) {
+                tmp <- lapply(deps, function(x) {
                   out <- lapply(seq_len(NROW(x@parameters)),
                                 function(y) x@parameters[y, -1])
                   names(out) <- x@parameters$paramName
@@ -1674,6 +1675,10 @@ setReplaceMethod(
 #'   \item `terraPath`: `file.path(getOption("spades.scratchPath"), "terra")`
 #' }
 #'
+#' A `simList` also keeps `projectPath` and `packagePath` (see [setPaths()]) when they are
+#' set, and any other named path (e.g., `figurePath`). SpaDES.core does not use these itself.
+#' A name within 2 letters of a known path name (e.g., `innputPath`) is an error.
+#'
 #' @inheritParams params
 #'
 #' @return Returns or sets the value of the slot from the `simList` object.
@@ -1716,26 +1721,20 @@ setReplaceMethod(
   "paths",
   signature = "simList",
   function(sim, value) {
-    ## get named elements and their position in value list
-    wh <- pmatch(names(sim@paths), names(value)) # always length 7, NA if no name match, number if yes
-    whValueNamed <- which(!is.na(pmatch(names(value), names(sim@paths)))) # length of names of value
-    whValueUnnamed <- rep(TRUE, length(value))
-    if (length(whValueNamed)) whValueUnnamed[whValueNamed] <- FALSE
-
     ## start with .paths()
     emptyOnes <- unlist(lapply(sim@paths, is.null))
     if (sum(emptyOnes) > 0) sim@paths[emptyOnes] <- .paths()[emptyOnes]
 
-    ## override with named ones
-    sim@paths[!is.na(wh)] <- value[na.omit(wh)]
-
-    ## keep named elements, use unnamed in remaining order:
-    ##  cache, input, module, output
-    if (length(na.omit(wh)) < length(value)) {
-      whichNamed <- which(!is.na(wh))
-      whichUnnamed <- (seq_along(sim@paths))
-      if (length(whichNamed) > 0) whichUnnamed <- whichUnnamed[-whichNamed]
-      sim@paths[whichUnnamed][seq_len(sum(whValueUnnamed))] <- value[whValueUnnamed]
+    ## named ones by name (any name; a near-miss of a known path name is an error);
+    ## unnamed ones fill the built-in paths not named, in order: cache, input, module, output, ...
+    nms <- names(value)
+    if (is.null(nms)) nms <- rep("", length(value))
+    named <- nzchar(nms)
+    nms[named] <- .resolvePathNames(nms[named])
+    sim@paths[nms[named]] <- value[named]
+    if (any(!named)) {
+      free <- setdiff(intersect(names(sim@paths), spPaths), nms[named])
+      sim@paths[free[seq_len(sum(!named))]] <- value[!named]
     }
 
     ## Don't need to create an archive in the paths directory, just have to create the directory
@@ -2550,20 +2549,14 @@ setMethod(
   "timeunits",
   signature = "simList",
   definition = function(x) {
-    isNonParent <- !unlist(lapply(x@depends@dependencies, function(y) {
-      if (!is.null(y)) {
-        length(y@childModules) > 0
-      } else {
-        FALSE
-      }
-    }))
-    if (all(unlist(lapply(x@depends@dependencies[isNonParent], is.null)))) {
+    deps <- Filter(function(y) !length(y@childModules), .moduleDepsList(x))
+    if (!length(deps)) {
       timestepUnits <- NULL
     } else {
-      timestepUnits <- lapply(x@depends@dependencies[isNonParent], function(y) {
+      timestepUnits <- lapply(deps, function(y) {
         y@timeunit
       })
-      names(timestepUnits) <- unlist(lapply(x@depends@dependencies[isNonParent], function(y) {
+      names(timestepUnits) <- unlist(lapply(deps, function(y) {
         y@name
       }))
     }

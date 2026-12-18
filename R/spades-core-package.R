@@ -224,6 +224,7 @@
 #' \tabular{ll}{
 #'   [Plots()] \tab Module-friendly wrapper for any plotting function.\cr
 #'   [anyPlotting()] \tab `TRUE` if the current `.plots` setting will produce any output.\cr
+#'   [reportFigures()] \tab After a run, arrange the figures `Plots()` saved on report pages.\cr
 #' }
 #'
 #' @section 9 Code checking:
