@@ -110,10 +110,10 @@ knownPaths <- c(spPaths, projPaths)
     outputPath = getOption("spades.outputPath"), # nolint
     rasterPath = file.path(getOption("spades.scratchPath"), "raster"), # nolint
     scratchPath = getOption("spades.scratchPath"), # nolint
-    terraPath = file.path(getOption("spades.scratchPath"), "terra"), # nolint
-    projectPath = getOption("spades.projectPath"),
-    packagePath = getOption("spades.packagePath")
-  ) |> append(getOption("spades.otherPaths")) |> Filter(f = Negate(is.null))
+    terraPath = file.path(getOption("spades.scratchPath"), "terra") # nolint
+  ) |> append(.pathsOptsExtra()[c("spades.projectPath", "spades.packagePath")] |>
+                setNames(projPaths) |> Filter(f = Negate(is.null))) |>
+    append(getOption("spades.otherPaths"))
 }
 
 ## The options that hold the paths beyond the 7 built-in ones, so a caller can restore them

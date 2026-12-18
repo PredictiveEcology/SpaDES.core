@@ -249,3 +249,13 @@ test_that("projectPath, packagePath and other named paths are kept; near-misses 
   sim2 <- suppressMessages(loadSimList(file.path(proj2, "sim.qs2"), projectPath = proj2))
   expect_equal(normPath(paths(sim2)$projectPath), normPath(proj2))
 })
+
+test_that("getPaths() keeps the built-in paths whose options are NULL", {
+  ## only projectPath and packagePath are left out when not set; SpaDES.project's
+  ## new("simLists") relies on the 7 built-in names being there
+  testInit(opts = list(spades.inputPath = NULL, spades.projectPath = NULL))
+  p <- getPaths()
+  expect_true(all(SpaDES.core:::spPaths %in% names(p)))
+  expect_null(p$inputPath)
+  expect_false("projectPath" %in% names(p))
+})
